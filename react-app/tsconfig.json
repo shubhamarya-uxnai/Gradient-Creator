@@ -12,6 +12,7 @@
     "moduleResolution": "Bundler",
     "paths": { "@ba-design-system/react": ["../../../va-design-system/packages/react/src/index.ts"], "@ba-design-system/react/styles.css": ["../../../va-design-system/packages/react/src/styles.css"] },
     "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx"

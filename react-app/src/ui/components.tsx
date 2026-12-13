@@ -14,6 +14,8 @@ import {
   StepperChild as DSStepperChild,
   SegmentedProgress as DSSegmentedProgress,
   Stepper as DSStepper,
+  Select as DSSelect,
+  Dialog as DSDialog,
 } from "@ba-design-system/react"
 
 /** The only product to design-system component mapping. */
@@ -47,15 +49,11 @@ export const Stepper = DSStepper
 export type SelectOption = { value: string; label: string }
 export type SelectProps = { id?: string; label: string; value: string | number; options: SelectOption[]; onChange: (value: string) => void; disabled?: boolean }
 
-/** Native select provides complete keyboard behavior until BA publishes Dropdown. */
 export function Select({ id, label, value, options, onChange, disabled }: SelectProps) {
-  return <label className="studio-select" htmlFor={id}>
-    <span>{label}</span>
-    <select id={id} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
-      {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  </label>
+  return <DSSelect id={id} label={label} value={String(value)} options={options} onChange={onChange} disabled={disabled} className="studio-select" />
 }
+
+export const Dialog = DSDialog
 
 export function Surface({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`studio-surface ${className}`} data-ba-component="Surface">{children}</section>

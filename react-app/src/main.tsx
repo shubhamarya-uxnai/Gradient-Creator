@@ -4,7 +4,7 @@ import "@ba-design-system/react/styles.css"
 import "../../type.css"
 import "./styles.css"
 import { createStudioEngine } from "./engine/legacy-engine.js"
-import { ActionButton, Choice, IconAction, Select, type SelectOption } from "./ui/components"
+import { ActionButton, Choice, Dialog, IconAction, Select, type SelectOption } from "./ui/components"
 
 type Studio = ReturnType<typeof createStudioEngine>
 const options = (rows: readonly (readonly string[])[]): SelectOption[] => rows.map(([value, label]) => ({ value, label }))
@@ -42,7 +42,7 @@ function App() {
   const [frame, setFrame] = useState(0)
   const [custom, setCustom] = useState<Record<string, Record<string, unknown>>>(() => { try { return JSON.parse(localStorage.getItem("ggs.presets.v1") || "{}") } catch { return {} } })
   const [appearance, setAppearance] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("ggs.appearance") || "{}") } catch { return {} } })
-  const preview = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), dialog = useRef<HTMLDialogElement>(null), resizePreview = useRef<() => void>(() => {}), renderedFrame = useRef(-1)
+  const preview = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), resizePreview = useRef<() => void>(() => {}), renderedFrame = useRef(-1)
   const playingRef = useRef(playing); playingRef.current = playing
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(""), 3000) }
@@ -78,11 +78,10 @@ function App() {
   }, [studio])
   useEffect(() => { resizePreview.current() }, [X.w, X.h])
   useEffect(() => { Object.entries(appearance).forEach(([key, value]) => { if (value) document.documentElement.setAttribute(key, value); else document.documentElement.removeAttribute(key) }); localStorage.setItem("ggs.appearance", JSON.stringify(appearance)) }, [appearance])
-  useEffect(() => { if (settingsOpen) dialog.current?.showModal(); else dialog.current?.close() }, [settingsOpen])
   useEffect(() => {
-    const keydown = (event: KeyboardEvent) => { const target = event.target as HTMLElement, type = (target as HTMLInputElement).type; if (settingsOpen || event.metaKey || event.ctrlKey || event.altKey || target.isContentEditable || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.tagName === "INPUT" && !["range", "color"].includes(type)) return; if (event.code === "Space" && target.tagName !== "BUTTON") { event.preventDefault(); setPlaying(v => !v) } else if (event.key.toLowerCase() === "r") { event.shiftKey ? studio.randomiseAll() : studio.newShape() } else if (event.key.toLowerCase() === "e") { studio.localEngine ? studio.exportLocal() : studio.exportBrowser() } }
+    const keydown = (event: KeyboardEvent) => { const target = event.target as HTMLElement, type = (target as HTMLInputElement).type; if (settingsOpen || confirmation || event.metaKey || event.ctrlKey || event.altKey || target.isContentEditable || target.closest('[role="listbox"], [role="dialog"]') || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.tagName === "INPUT" && !["range", "color"].includes(type)) return; if (event.code === "Space" && target.tagName !== "BUTTON") { event.preventDefault(); setPlaying(v => !v) } else if (event.key.toLowerCase() === "r") { event.shiftKey ? studio.randomiseAll() : studio.newShape() } else if (event.key.toLowerCase() === "e") { studio.localEngine ? studio.exportLocal() : studio.exportBrowser() } }
     document.addEventListener("keydown", keydown); return () => document.removeEventListener("keydown", keydown)
-  }, [settingsOpen, studio])
+  }, [settingsOpen, confirmation, studio])
   const saveCustom = (next: Record<string, Record<string, unknown>>) => { setCustom(next); localStorage.setItem("ggs.presets.v1", JSON.stringify(next)) }
   const zoom = (axis: "zoomX" | "zoomY", value: number) => { x(axis, value); if (X.linkZoom) x(axis === "zoomX" ? "zoomY" : "zoomX", value) }
   const estimate = studio.estimate
@@ -104,8 +103,14 @@ function App() {
     </aside></main>
     {toast && <div className="toast show" role="status">{toast}</div>}
     {overlay && <div className="overlay show"><div className="ovbox"><h2>{overlay.title}</h2><div className="bar"><i style={{ width: `${Math.round((overlay.progress || 0) * 100)}%` }} /></div><p>{overlay.label}</p><ActionButton onClick={() => studio.cancel()}>Cancel</ActionButton></div></div>}
-    {confirmation && <div className="overlay show"><div className="ovbox"><h2>{confirmation.title}</h2><p>{confirmation.message}</p><div className="btnrow">{confirmation.choices.map(([label, value]) => <ActionButton key={value} onClick={() => { confirmation.resolve(value); setConfirmation(null) }}>{label}</ActionButton>)}</div></div></div>}
-    <dialog className="apprdlg" ref={dialog} onClose={() => setSettingsOpen(false)}><div className="apprhead"><div className="tabs" role="tablist"><button role="tab" aria-selected={settingsTab === "appearance"} onClick={() => setSettingsTab("appearance")}>Appearance</button><button role="tab" aria-selected={settingsTab === "updates"} onClick={() => setSettingsTab("updates")}>Updates</button></div><IconAction icon="close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} /></div><div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "dark", [["dark", "Dark"], ["light", "Light"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cool", [["cool", "Cool"], ["warm", "Warm"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v1.8.0</b> · Inherit BA Progress Indicator, Loaders, and Stepper components</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div></dialog>
+    <Dialog isOpen={Boolean(confirmation)} onOpenChange={open => { if (!open && confirmation) { confirmation.resolve(""); setConfirmation(null) } }} title={confirmation?.title} className="ovbox">
+      <p>{confirmation?.message}</p>
+      <div className="btnrow">{confirmation?.choices.map(([label, value]) => <ActionButton key={value} onClick={() => { confirmation.resolve(value); setConfirmation(null) }}>{label}</ActionButton>)}</div>
+    </Dialog>
+    <Dialog isOpen={settingsOpen} onOpenChange={setSettingsOpen} aria-label="Settings" className="apprdlg">
+      <div className="apprhead"><div className="tabs" role="tablist"><button role="tab" aria-selected={settingsTab === "appearance"} onClick={() => setSettingsTab("appearance")}>Appearance</button><button role="tab" aria-selected={settingsTab === "updates"} onClick={() => setSettingsTab("updates")}>Updates</button></div><IconAction icon="close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} /></div>
+      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "dark", [["dark", "Dark"], ["light", "Light"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cool", [["cool", "Cool"], ["warm", "Warm"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v1.8.0</b> · Inherit BA Progress Indicator, Loaders, and Stepper components</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
+    </Dialog>
   </div>
 }
 
