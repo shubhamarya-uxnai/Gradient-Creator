@@ -4,7 +4,7 @@ import "@ba-design-system/react/styles.css"
 import "../../type.css"
 import "./styles.css"
 import { createStudioEngine } from "./engine/legacy-engine.js"
-import { ActionButton, Choice, Dialog, IconAction, Select, type SelectOption } from "./ui/components"
+import { ActionButton, Choice, Dialog, Header, IconAction, Select, UpdatesDialog, type SelectOption } from "./ui/components"
 
 type Studio = ReturnType<typeof createStudioEngine>
 const options = (rows: readonly (readonly string[])[]): SelectOption[] => rows.map(([value, label]) => ({ value, label }))
@@ -37,6 +37,7 @@ function App() {
   const [confirmation, setConfirmation] = useState<{ title: string; message: string; choices: string[][]; resolve: (value: string) => void } | null>(null)
   const [toast, setToast] = useState("")
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [updatesOpen, setUpdatesOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState("appearance")
   const [playing, setPlaying] = useState(true)
   const [frame, setFrame] = useState(0)
@@ -77,7 +78,7 @@ function App() {
     return () => { cancelAnimationFrame(raf); observer.disconnect(); studio.dispose() }
   }, [studio])
   useEffect(() => { resizePreview.current() }, [X.w, X.h])
-  useEffect(() => { const resolved = { "data-theme": "light", "data-temperature": "warm", "data-contrast": "", "data-text-scale": "", "data-screen": "", ...appearance }; Object.entries(resolved).forEach(([key, value]) => { if (value) document.documentElement.setAttribute(key, value); else document.documentElement.removeAttribute(key) }); localStorage.setItem("ggs.appearance", JSON.stringify(appearance)) }, [appearance])
+  useEffect(() => { const resolved = { "data-theme": "light", "data-temperature": "cherry", "data-contrast": "", "data-text-scale": "", "data-screen": "", ...appearance }; Object.entries(resolved).forEach(([key, value]) => { if (value) document.documentElement.setAttribute(key, value); else document.documentElement.removeAttribute(key) }); localStorage.setItem("ggs.appearance", JSON.stringify(appearance)) }, [appearance])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => { const target = event.target as HTMLElement, type = (target as HTMLInputElement).type; if (settingsOpen || confirmation || event.metaKey || event.ctrlKey || event.altKey || target.isContentEditable || target.closest('[role="listbox"], [role="dialog"]') || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.tagName === "INPUT" && !["range", "color"].includes(type)) return; if (event.code === "Space" && target.tagName !== "BUTTON") { event.preventDefault(); setPlaying(v => !v) } else if (event.key.toLowerCase() === "r") { event.shiftKey ? studio.randomiseAll() : studio.newShape() } else if (event.key.toLowerCase() === "e") { studio.localEngine ? studio.exportLocal() : studio.exportBrowser() } }
     document.addEventListener("keydown", keydown); return () => document.removeEventListener("keydown", keydown)
@@ -86,7 +87,17 @@ function App() {
   const zoom = (axis: "zoomX" | "zoomY", value: number) => { x(axis, value); if (X.linkZoom) x(axis === "zoomX" ? "zoomY" : "zoomX", value) }
   const estimate = studio.estimate
   return <div className="app">
-    <header className="topbar"><h1 className="brand"><span className="dot" />Gradient Studio <small>v1.9.0</small></h1><div className="spacer" /><div className="hkeys"><kbd>R</kbd> randomise &nbsp; <kbd>Space</kbd> play &nbsp; <kbd>E</kbd> export</div><IconAction icon="settings" aria-label="Settings" onClick={() => setSettingsOpen(true)} /></header>
+    <Header
+      title="Gradient Studio"
+      links={[
+        { label: "BA Design System ↗", href: "https://shubhamarya-uxnai.github.io/BA-Design-Sytem/", external: true },
+        { label: "Updates", onClick: () => setUpdatesOpen(true) },
+        { label: "GitHub ↗", href: "https://github.com/shubhamarya-uxnai/Gradient-Creator", external: true },
+        { label: "Portfolio ↗", href: "https://bunnyarya.framer.website/", external: true },
+      ]}
+      theme={(appearance["data-theme"] || "light") as "light" | "dark"}
+      onThemeToggle={() => setAppearance(current => ({ ...current, "data-theme": (current["data-theme"] || "light") === "dark" ? "light" : "dark" }))}
+    />
     <main><aside className="left">
       <Group title={`Preset · ${studio.activePreset || "custom look"}`} closed><div className="presets">{Object.entries(studio.PRESETS).map(([name, preset]) => <Preset key={name} name={name} params={studio.resolvePreset(preset)} selected={studio.activePreset === name} onSelect={() => studio.setPreset(name, studio.resolvePreset(preset))} studio={studio} />)}</div>{Object.keys(custom).length > 0 && <><h4>Your presets</h4><div className="presets">{Object.entries(custom).map(([name, params]) => <Preset key={name} name={name} params={params} selected={studio.activePreset === name} onSelect={() => studio.setPreset(name, params)} onDelete={() => { if (confirm(`Delete “${name}”?`)) { const next = { ...custom }; delete next[name]; saveCustom(next) } }} studio={studio} />)}</div></>}<div className="btnrow"><ActionButton variant="primary" onClick={() => studio.newShape()}>New shape (R)</ActionButton><ActionButton onClick={() => studio.randomiseAll()}>Surprise me</ActionButton></div><ActionButton variant="default" onClick={() => { const name = prompt("Name this preset", "My look")?.trim(); if (!name) return; if (studio.PRESETS[name]) return notify("A built in preset uses that name"); if (custom[name] && !confirm(`Replace “${name}”?`)) return; saveCustom({ ...custom, [name]: structuredClone(P) }); studio.setPreset(name, P) }}>Save this look</ActionButton></Group>
       <Group title="Shape"><Select label="Style" value={P.style} options={options(studio.STYLES)} onChange={v => p("style", v)} />{P.style !== "rings" && <Select label="Blend" value={P.mix} options={options([["screen", "Screen"], ["source-over", "Normal"], ["lighter", "Add"], ["overlay", "Overlay"], ["multiply", "Multiply"]])} onChange={v => p("mix", v)} />}{["mesh", "aurora"].includes(P.style) && <Slider label="Shapes" value={P.blobs} min={2} max={12} step={1} onChange={v => p("blobs", v)} />}{["waves", "rings"].includes(P.style) && <Slider label="Bands" value={P.bands} min={2} max={14} step={1} onChange={v => p("bands", v)} />}{["conic", "linear"].includes(P.style) && <Slider label="Angle" value={P.angle} min={0} max={359} step={1} onChange={v => p("angle", v)} />}{sliders([["blobSize", "Scale", .15, 1.6, .01], ["spread", "Travel", 0, 1.6, .01]], P, p)}{P.style !== "rings" && <Slider label="Warp" value={P.warp} min={0} max={1.2} step={.01} onChange={v => p("warp", v)} />}</Group>
@@ -99,7 +110,7 @@ function App() {
       <Group title="Crop"><Slider label="Zoom X" value={X.zoomX} min={1} max={4} step={.01} onChange={v => zoom("zoomX", v)} /><Slider label="Zoom Y" value={X.zoomY} min={1} max={4} step={.01} onChange={v => zoom("zoomY", v)} /><Choice Type="Toggle" label="Link X and Y" Checked={X.linkZoom} onCheckedChange={v => { x("linkZoom", v); if (v) x("zoomY", X.zoomX) }} /><Slider label="Position X" value={X.panX} min={0} max={1} step={.005} disabled={studio.cropZoom().zx <= 1} onChange={v => x("panX", v)} /><Slider label="Position Y" value={X.panY} min={0} max={1} step={.005} disabled={studio.cropZoom().zy <= 1} onChange={v => x("panY", v)} /><ActionButton onClick={() => studio.resetCrop()}>Reset crop</ActionButton><p className="mini">{X.zoomX === 1 && X.zoomY === 1 ? "Full frame, no crop" : `Renders ${studio.virtualSize().w} × ${studio.virtualSize().h}; exports ${X.w} × ${X.h}`}</p></Group>
       <Group title="Estimate"><div className="stat"><div className="size">{estimate.browser ? studio.formatBytes(estimate.browser.bytes) : "Calculating…"}</div><Stat label="gifski on your Mac" value={estimate.mac ? studio.formatBytes(estimate.mac.bytes) : "—"} /><Stat label="gifski in browser" value={estimate.browser ? studio.formatBytes(estimate.browser.bytes) : "—"} /><Stat label="Dimensions" value={`${X.w} × ${X.h}`} /><Stat label="Frames" value={String(count)} /></div><ActionButton onClick={() => studio.estimateNow()}>Refresh estimate</ActionButton></Group>
       <Group title="Export">{studio.localEngine && <ActionButton variant="primary" onClick={() => studio.exportLocal()}>Export best GIF ({studio.localEngine} on your Mac)</ActionButton>}<ActionButton variant={studio.localEngine ? "ghost" : "primary"} onClick={() => studio.exportBrowser()}>Export GIF (gifski in browser)</ActionButton>{!studio.localEngine && <ActionButton variant="default" onClick={() => studio.connectHelper()}>Use gifski on this Mac</ActionButton>}<div className="btnrow"><ActionButton onClick={() => studio.exportPNG()}>PNG still</ActionButton><ActionButton onClick={() => studio.exportWebM()}>WebM video</ActionButton></div><ActionButton onClick={() => studio.exportFrames()}>PNG frames (zip)</ActionButton><div className="btnrow"><ActionButton onClick={async () => { try { await navigator.clipboard.writeText(studio.copySettings()); notify("Settings copied") } catch { prompt("Copy settings", studio.copySettings()) } }}>Copy settings</ActionButton><ActionButton onClick={() => { const raw = prompt("Paste settings JSON"); if (raw) try { studio.pasteSettings(raw); notify("Settings applied") } catch { notify("Invalid settings JSON") } }}>Paste settings</ActionButton></div></Group>
-      <Group title="About and gifski" closed><p className="mini">Animated gradient loops rendered and exported on your device. No frames are uploaded.</p><p className="mini">For the smallest GIF, run the Mac helper from the source repository.</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator" target="_blank" rel="noopener noreferrer">Source and instructions</a></Group>
+      <Group title="About and gifski" closed><p className="mini">Animated gradient loops rendered and exported on your device. No frames are uploaded.</p><p className="mini">For the smallest GIF, run the Mac helper from the source repository.</p><ActionButton onClick={() => setSettingsOpen(true)}>Appearance &amp; Settings</ActionButton><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator" target="_blank" rel="noopener noreferrer">Source and instructions</a></Group>
     </aside></main>
     {toast && <div className="toast show" role="status">{toast}</div>}
     {overlay && <div className="overlay show"><div className="ovbox"><h2>{overlay.title}</h2><div className="bar"><i style={{ width: `${Math.round((overlay.progress || 0) * 100)}%` }} /></div><p>{overlay.label}</p><ActionButton onClick={() => studio.cancel()}>Cancel</ActionButton></div></div>}
@@ -109,8 +120,23 @@ function App() {
     </Dialog>
     <Dialog isOpen={settingsOpen} onOpenChange={setSettingsOpen} aria-label="Settings" className="apprdlg">
       <div className="apprhead"><div className="tabs" role="tablist"><button role="tab" aria-selected={settingsTab === "appearance"} onClick={() => setSettingsTab("appearance")}>Appearance</button><button role="tab" aria-selected={settingsTab === "updates"} onClick={() => setSettingsTab("updates")}>Updates</button></div><IconAction icon="close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} /></div>
-      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "warm", [["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v1.9.0</b> · Migrate controls, dropdowns, and dialogs to React Aria BA components</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
+      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v1.10.0</b> · Adopt shared BA Header, Cherry + Leaf Green mode, and Updates changelog</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
     </Dialog>
+    <UpdatesDialog
+      isOpen={updatesOpen}
+      onOpenChange={setUpdatesOpen}
+      projectName="Gradient Studio"
+      repoUrl="https://github.com/shubhamarya-uxnai/Gradient-Creator"
+      releases={[
+        { version: "v1.10.0", title: "React Aria, Cherry & Shared Header", notes: "Migrated controls, selects, and dialogs to React Aria BA components; adopted Cherry + Leaf Green default mode and shared Header." },
+        { version: "v1.9.0", title: "React Aria Migration", notes: "Migrated controls, dropdowns, and dialogs to React Aria BA components." },
+        { version: "v1.8.0", title: "BA Progress & Stepper Inheritance", notes: "Inherited BA Progress Indicator, Loaders, and Stepper components in final output." },
+        { version: "v1.7.1", title: "GitHub Pages Asset Paths", notes: "Fixed relative asset paths for GitHub Pages and Framer iframe hosting." },
+        { version: "v1.7.0", title: "React Rebuild", notes: "Rebuilt Gradient Studio in React with BA component adapters." },
+        { version: "v1.5.0", title: "Shared BA Design System v0.1.0", notes: "Adopted shared BA Design System tokens and typography." },
+        { version: "v1.4.0", title: "Design System Button Hierarchy", notes: "Unified all buttons under the BA Design System hierarchy." },
+      ]}
+    />
   </div>
 }
 

@@ -16,6 +16,8 @@ import {
   Stepper as DSStepper,
   Select as DSSelect,
   Dialog as DSDialog,
+  Header as DSHeader,
+  UpdatesDialog as DSUpdatesDialog,
 } from "@ba-design-system/react"
 
 /** The only product to design-system component mapping. */
@@ -54,6 +56,8 @@ export function Select({ id, label, value, options, onChange, disabled }: Select
 }
 
 export const Dialog = DSDialog
+export const Header = DSHeader
+export const UpdatesDialog = DSUpdatesDialog
 
 export function Surface({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`studio-surface ${className}`} data-ba-component="Surface">{children}</section>
