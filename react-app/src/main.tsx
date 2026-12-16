@@ -107,10 +107,26 @@ function App() {
     document.addEventListener("keydown", keydown); return () => document.removeEventListener("keydown", keydown)
   }, [settingsOpen, confirmation, studio, engineMode])
 
+  const drawFramedWebGL = (src: HTMLCanvasElement, dst: HTMLCanvasElement) => {
+    const ctx = dst.getContext("2d")
+    if (!ctx) return
+    ctx.fillStyle = P.bg || "#070810"
+    ctx.fillRect(0, 0, dst.width, dst.height)
+    ctx.save()
+    ctx.translate(dst.width / 2 + shaderConfig.panX * dst.width, dst.height / 2 + shaderConfig.panY * dst.height)
+    ctx.scale(shaderConfig.zoom, shaderConfig.zoom)
+    ctx.drawImage(src, -dst.width / 2, -dst.height / 2, dst.width, dst.height)
+    ctx.restore()
+  }
+
   const exportWebGLPng = () => {
-    const canvas = P.fx !== "none" ? fxCanvasRef.current : shaderWrapRef.current?.querySelector("canvas")
-    if (!canvas) return notify("WebGL canvas not ready")
-    canvas.toBlob(blob => {
+    const src = (P.fx !== "none" ? fxCanvasRef.current : shaderWrapRef.current?.querySelector("canvas")) as HTMLCanvasElement | null
+    if (!src) return notify("WebGL canvas not ready")
+    const out = document.createElement("canvas")
+    out.width = X.w
+    out.height = X.h
+    drawFramedWebGL(src, out)
+    out.toBlob(blob => {
       if (!blob) return notify("Could not export PNG")
       downloadBlob(blob, `gradient-${shaderConfig.kind}.png`)
       notify("PNG exported")
@@ -118,13 +134,21 @@ function App() {
   }
 
   const exportWebGLWebM = () => {
-    const canvas = P.fx !== "none" ? fxCanvasRef.current : shaderWrapRef.current?.querySelector("canvas")
-    if (!canvas || typeof canvas.captureStream !== "function") return notify("WebM capture not supported in this browser")
-    const stream = canvas.captureStream(30)
+    const src = (P.fx !== "none" ? fxCanvasRef.current : shaderWrapRef.current?.querySelector("canvas")) as HTMLCanvasElement | null
+    if (!src) return notify("WebGL canvas not ready")
+    const out = document.createElement("canvas")
+    out.width = X.w
+    out.height = X.h
+    if (typeof out.captureStream !== "function") return notify("WebM capture not supported in this browser")
+    let raf = 0
+    const pump = () => { drawFramedWebGL(src, out); raf = requestAnimationFrame(pump) }
+    pump()
+    const stream = out.captureStream(30)
     const chunks: BlobPart[] = []
     const rec = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm" })
     rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data) }
     rec.onstop = () => {
+      cancelAnimationFrame(raf)
       downloadBlob(new Blob(chunks, { type: "video/webm" }), `gradient-${shaderConfig.kind}.webm`)
       notify("WebM exported")
     }
@@ -173,6 +197,13 @@ function App() {
       </>}
     </aside><section className="stage"><div className="canvaswrap" ref={wrap}>{engineMode === "webgl" ? <ShaderStage config={shaderConfig} colors={P.colors.slice(0, P.colorCount)} bg={P.bg} playing={playing} width={X.w} height={X.h} fxParams={P} onPan={(panX, panY) => setShaderConfig(cur => ({ ...cur, panX, panY }))} containerRef={shaderWrapRef} fxCanvasRef={fxCanvasRef} /> : <canvas id="preview" ref={preview} aria-label="Animated gradient preview" style={{ cursor: studio.cropZoom().zx > 1 || studio.cropZoom().zy > 1 ? "grab" : "default" }} onPointerDown={event => { if (studio.cropZoom().zx <= 1 && studio.cropZoom().zy <= 1) return; const el = event.currentTarget; el.setPointerCapture(event.pointerId); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} onPointerMove={event => { const el = event.currentTarget; if (!el.hasPointerCapture(event.pointerId)) return; const z = studio.cropZoom(), rect = el.getBoundingClientRect(), px = Number(el.dataset.x), py = Number(el.dataset.y); studio.setPan(X.panX - (event.clientX - px) / Math.max(1, rect.width * (z.zx - 1)), X.panY - (event.clientY - py) / Math.max(1, rect.height * (z.zy - 1))); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} />}</div><div className="transport"><IconAction icon={playing ? "pause" : "play_arrow"} aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(v => !v)} />{engineMode === "canvas" ? <><input className="scrub" type="range" min="0" max="100" value={Math.round(studio.previewT * 100)} aria-label="Timeline" onChange={event => { setPlaying(false); studio.previewT = Number(event.target.value) / 100; setFrame(Math.floor(studio.previewT * count)) }} /><div className="tmeta">frame {frame + 1} / {count}</div></> : <div className="tmeta">WebGL · {playing ? "playing" : "paused"}</div>}</div></section>
     <aside className="right" data-ba-component="Sidebar">{engineMode === "webgl" ? <>
+      <Group title="Position & Crop">
+        <Slider label="Position X" value={shaderConfig.panX} min={-1.0} max={1.0} step={0.01} onChange={v => s("panX", v)} />
+        <Slider label="Position Y" value={shaderConfig.panY} min={-1.0} max={1.0} step={0.01} onChange={v => s("panY", v)} />
+        <Slider label="Zoom" value={shaderConfig.zoom} min={1.0} max={3.0} step={0.05} onChange={v => s("zoom", v)} />
+        <ActionButton variant="default" onClick={() => setShaderConfig(cur => ({ ...cur, panX: 0, panY: 0, zoom: 1.0 }))}>Reset position</ActionButton>
+        <p className="mini">Drag directly on the canvas with the hand or use X / Y sliders</p>
+      </Group>
       <Group title="Shader">
         <Select label="Shader" value={shaderConfig.kind} options={options(SHADER_OPTIONS)} onChange={v => s("kind", v as ShaderKind)} />
         <ActionButton variant="default" onClick={() => setShaderConfig(DEFAULT_SHADER_CONFIG)}>Reset shader</ActionButton>
@@ -194,12 +225,6 @@ function App() {
         {shaderConfig.kind === "mesh" && <Slider label="Swirl" value={shaderConfig.swirl} min={0} max={1.0} step={0.05} onChange={v => s("swirl", v)} />}
       </Group>
       <EffectControls studio={studio} update={p} />
-      <Group title="Position">
-        <Slider label="Position X" value={shaderConfig.panX} min={-1.5} max={1.5} step={0.01} onChange={v => s("panX", v)} />
-        <Slider label="Position Y" value={shaderConfig.panY} min={-1.5} max={1.5} step={0.01} onChange={v => s("panY", v)} />
-        <ActionButton variant="default" onClick={() => setShaderConfig(cur => ({ ...cur, panX: 0, panY: 0 }))}>Reset position</ActionButton>
-        <p className="mini">Drag directly on the canvas with the hand or use X / Y sliders</p>
-      </Group>
       <Group title="Canvas size"><Select label="Preset" value={studio.SIZE_PRESETS.findIndex((entry: (string | number)[]) => entry[1] === X.w && entry[2] === X.h)} options={[...studio.SIZE_PRESETS.map((entry: (string | number)[], index: number) => ({ value: String(index), label: String(entry[0]) })), { value: "-1", label: "Custom" }]} onChange={v => { if (v !== "-1") studio.updateSize(Number(studio.SIZE_PRESETS[Number(v)][1]), Number(studio.SIZE_PRESETS[Number(v)][2])) }} /><div className="two"><Numeric label="Width" value={X.w} onChange={v => studio.updateSize(v, X.h)} /><Numeric label="Height" value={X.h} onChange={v => studio.updateSize(X.w, v)} /></div></Group>
       <Group title="Export">
         <div className="btnrow"><ActionButton variant="primary" onClick={exportWebGLPng}>PNG still</ActionButton><ActionButton onClick={exportWebGLWebM}>WebM video (3s)</ActionButton></div>

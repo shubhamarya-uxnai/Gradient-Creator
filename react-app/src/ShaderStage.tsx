@@ -17,6 +17,7 @@ export interface ShaderConfig {
   speed: number
   panX: number
   panY: number
+  zoom: number
 }
 
 export const DEFAULT_SHADER_CONFIG: ShaderConfig = {
@@ -32,6 +33,7 @@ export const DEFAULT_SHADER_CONFIG: ShaderConfig = {
   speed: 0.6,
   panX: 0,
   panY: 0,
+  zoom: 1.0,
 }
 
 export const SHADER_OPTIONS: readonly (readonly [ShaderKind, string])[] = [
@@ -54,7 +56,7 @@ interface ShaderStageProps {
   fxCanvasRef?: React.RefObject<HTMLCanvasElement | null>
 }
 
-const clampPan = (v: number) => Math.round(Math.min(1.5, Math.max(-1.5, v)) * 1000) / 1000
+const clampPan = (v: number) => Math.round(Math.min(1.0, Math.max(-1.0, v)) * 1000) / 1000
 
 export function ShaderStage({ config, colors, bg, playing, width, height, fxParams, onPan, containerRef, fxCanvasRef }: ShaderStageProps) {
   const webglRef = useRef<HTMLDivElement>(null)
@@ -74,10 +76,19 @@ export function ShaderStage({ config, colors, bg, playing, width, height, fxPara
     maxHeight: "calc(100% - 24px)",
     borderRadius: 12,
     overflow: "hidden",
+    background: bg || palette[0],
     boxShadow: "0 20px 60px rgba(0,0,0,0.28)",
     position: "relative",
     cursor: dragging ? "grabbing" : "grab",
     touchAction: "none",
+  }
+
+  const innerStyle: React.CSSProperties = {
+    width: "100%",
+    height: "100%",
+    transform: `translate(${(config.panX * 100).toFixed(2)}%, ${(config.panY * 100).toFixed(2)}%) scale(${config.zoom})`,
+    transformOrigin: "center center",
+    willChange: "transform",
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -92,7 +103,7 @@ export function ShaderStage({ config, colors, bg, playing, width, height, fxPara
     const rect = e.currentTarget.getBoundingClientRect()
     const dx = (e.clientX - dragRef.current.x) / Math.max(1, rect.width)
     const dy = (e.clientY - dragRef.current.y) / Math.max(1, rect.height)
-    onPan(clampPan(dragRef.current.panX + dx * 1.4), clampPan(dragRef.current.panY - dy * 1.4))
+    onPan(clampPan(dragRef.current.panX + dx), clampPan(dragRef.current.panY + dy))
   }
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -113,87 +124,83 @@ export function ShaderStage({ config, colors, bg, playing, width, height, fxPara
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       >
-        <div ref={webglRef} style={{ width: "100%", height: "100%" }}>
-          {config.kind === "godrays" && (
-            <GodRays
-              style={{ width: "100%", height: "100%" }}
-              colorBack={bg || palette[0]}
-              colorBloom={palette[palette.length - 1]}
-              colors={palette.slice(1)}
-              intensity={Math.min(1, config.intensity * 0.9)}
-              bloom={config.bloom}
-              density={config.density}
-              spotty={0.35}
-              midSize={0.5}
-              midIntensity={0.6}
-              offsetX={lightOffsetX + config.panX}
-              offsetY={lightOffsetY + config.panY}
-              rotation={config.lightAngle}
-              scale={config.scale}
-              speed={activeSpeed}
-              webGlContextAttributes={{ preserveDrawingBuffer: true }}
-            />
-          )}
-          {config.kind === "warp" && (
-            <Warp
-              style={{ width: "100%", height: "100%" }}
-              colors={palette}
-              proportion={0.45}
-              softness={config.softness}
-              shape="stripes"
-              shapeScale={0.25}
-              distortion={Math.min(1, config.intensity * 0.55)}
-              swirl={config.swirl}
-              swirlIterations={8}
-              offsetX={config.panX}
-              offsetY={config.panY}
-              rotation={config.lightAngle}
-              scale={config.scale}
-              speed={activeSpeed}
-              webGlContextAttributes={{ preserveDrawingBuffer: true }}
-            />
-          )}
-          {config.kind === "neuro" && (
-            <NeuroNoise
-              style={{ width: "100%", height: "100%" }}
-              colorBack={bg || palette[0]}
-              colorMid={palette[Math.floor(palette.length / 2)]}
-              colorFront={palette[palette.length - 1]}
-              brightness={Math.min(1, config.intensity * 0.65)}
-              contrast={config.contrast}
-              offsetX={config.panX}
-              offsetY={config.panY}
-              rotation={config.lightAngle}
-              scale={config.scale}
-              speed={activeSpeed}
-              webGlContextAttributes={{ preserveDrawingBuffer: true }}
-            />
-          )}
-          {config.kind === "mesh" && (
-            <MeshGradient
-              style={{ width: "100%", height: "100%" }}
-              colors={palette}
-              distortion={Math.min(1, config.intensity * 0.7)}
-              swirl={config.swirl}
-              grainMixer={0}
-              grainOverlay={0}
-              offsetX={config.panX}
-              offsetY={config.panY}
-              rotation={config.lightAngle}
-              scale={config.scale}
-              speed={activeSpeed}
-              webGlContextAttributes={{ preserveDrawingBuffer: true }}
-            />
-          )}
+        <div style={innerStyle}>
+          <div ref={webglRef} style={{ width: "100%", height: "100%" }}>
+            {config.kind === "godrays" && (
+              <GodRays
+                style={{ width: "100%", height: "100%" }}
+                colorBack={bg || palette[0]}
+                colorBloom={palette[palette.length - 1]}
+                colors={palette.slice(1)}
+                intensity={Math.min(1, config.intensity * 0.9)}
+                bloom={config.bloom}
+                density={config.density}
+                spotty={0.35}
+                midSize={0.5}
+                midIntensity={0.6}
+                offsetX={lightOffsetX}
+                offsetY={lightOffsetY}
+                rotation={config.lightAngle}
+                scale={config.scale}
+                speed={activeSpeed}
+                webGlContextAttributes={{ preserveDrawingBuffer: true }}
+              />
+            )}
+            {config.kind === "warp" && (
+              <Warp
+                style={{ width: "100%", height: "100%" }}
+                colors={palette}
+                proportion={0.45}
+                softness={config.softness}
+                shape="stripes"
+                shapeScale={0.25}
+                distortion={Math.min(1, config.intensity * 0.55)}
+                swirl={config.swirl}
+                swirlIterations={8}
+                rotation={config.lightAngle}
+                scale={config.scale}
+                speed={activeSpeed}
+                webGlContextAttributes={{ preserveDrawingBuffer: true }}
+              />
+            )}
+            {config.kind === "neuro" && (
+              <NeuroNoise
+                style={{ width: "100%", height: "100%" }}
+                colorBack={bg || palette[0]}
+                colorMid={palette[Math.floor(palette.length / 2)]}
+                colorFront={palette[palette.length - 1]}
+                brightness={Math.min(1, config.intensity * 0.65)}
+                contrast={config.contrast}
+                rotation={config.lightAngle}
+                scale={config.scale}
+                speed={activeSpeed}
+                webGlContextAttributes={{ preserveDrawingBuffer: true }}
+              />
+            )}
+            {config.kind === "mesh" && (
+              <MeshGradient
+                style={{ width: "100%", height: "100%" }}
+                colors={palette}
+                distortion={Math.min(1, config.intensity * 0.7)}
+                swirl={config.swirl}
+                grainMixer={0}
+                grainOverlay={0}
+                rotation={config.lightAngle}
+                scale={config.scale}
+                speed={activeSpeed}
+                webGlContextAttributes={{ preserveDrawingBuffer: true }}
+              />
+            )}
+          </div>
+          <ShaderFxOverlay
+            webglContainerRef={webglRef}
+            fxParams={fxParams}
+            playing={playing}
+            width={width}
+            height={height}
+            canvasRef={fxCanvasRef}
+          />
         </div>
-        <ShaderFxOverlay
-          webglContainerRef={webglRef}
-          fxParams={fxParams}
-          playing={playing}
-          width={width}
-          height={height}
-          canvasRef={fxCanvasRef}
-        />
       </div>
     </div>
   )
