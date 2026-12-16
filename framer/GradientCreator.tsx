@@ -126,7 +126,8 @@ export default function GradientCreator(props: Props) {
         <iframe
             title="Gradient Creator"
             srcDoc={page}
-            allow="clipboard-write; local-network-access"
+            allow="clipboard-write; local-network-access; fullscreen"
+            allowFullScreen
             style={{ ...style, width: "100%", height: "100%", border: 0, display: "block", background: "#0a0b0f" }}
         />
     )
@@ -136,7 +137,7 @@ addPropertyControls(GradientCreator, {
     release: {
         type: ControlType.String,
         title: "Release",
-        defaultValue: "v1.8.0",
+        defaultValue: "v2.2.3",
         placeholder: "v1.0.0",
         description: "A release tag on GitHub. Publish a new release there, then change this.",
     },
