@@ -110,13 +110,7 @@ function App() {
   const drawFramedWebGL = (src: HTMLCanvasElement, dst: HTMLCanvasElement) => {
     const ctx = dst.getContext("2d")
     if (!ctx) return
-    ctx.fillStyle = P.bg || "#070810"
-    ctx.fillRect(0, 0, dst.width, dst.height)
-    ctx.save()
-    ctx.translate(dst.width / 2 + shaderConfig.panX * dst.width, dst.height / 2 + shaderConfig.panY * dst.height)
-    ctx.scale(shaderConfig.zoom, shaderConfig.zoom)
-    ctx.drawImage(src, -dst.width / 2, -dst.height / 2, dst.width, dst.height)
-    ctx.restore()
+    ctx.drawImage(src, 0, 0, dst.width, dst.height)
   }
 
   const exportWebGLPng = () => {
@@ -198,9 +192,9 @@ function App() {
     </aside><section className="stage"><div className="canvaswrap" ref={wrap}>{engineMode === "webgl" ? <ShaderStage config={shaderConfig} colors={P.colors.slice(0, P.colorCount)} bg={P.bg} playing={playing} width={X.w} height={X.h} fxParams={P} onPan={(panX, panY) => setShaderConfig(cur => ({ ...cur, panX, panY }))} containerRef={shaderWrapRef} fxCanvasRef={fxCanvasRef} /> : <canvas id="preview" ref={preview} aria-label="Animated gradient preview" style={{ cursor: studio.cropZoom().zx > 1 || studio.cropZoom().zy > 1 ? "grab" : "default" }} onPointerDown={event => { if (studio.cropZoom().zx <= 1 && studio.cropZoom().zy <= 1) return; const el = event.currentTarget; el.setPointerCapture(event.pointerId); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} onPointerMove={event => { const el = event.currentTarget; if (!el.hasPointerCapture(event.pointerId)) return; const z = studio.cropZoom(), rect = el.getBoundingClientRect(), px = Number(el.dataset.x), py = Number(el.dataset.y); studio.setPan(X.panX - (event.clientX - px) / Math.max(1, rect.width * (z.zx - 1)), X.panY - (event.clientY - py) / Math.max(1, rect.height * (z.zy - 1))); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} />}</div><div className="transport"><IconAction icon={playing ? "pause" : "play_arrow"} aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(v => !v)} />{engineMode === "canvas" ? <><input className="scrub" type="range" min="0" max="100" value={Math.round(studio.previewT * 100)} aria-label="Timeline" onChange={event => { setPlaying(false); studio.previewT = Number(event.target.value) / 100; setFrame(Math.floor(studio.previewT * count)) }} /><div className="tmeta">frame {frame + 1} / {count}</div></> : <div className="tmeta">WebGL · {playing ? "playing" : "paused"}</div>}</div></section>
     <aside className="right" data-ba-component="Sidebar">{engineMode === "webgl" ? <>
       <Group title="Position & Crop">
-        <Slider label="Position X" value={shaderConfig.panX} min={-1.0} max={1.0} step={0.01} onChange={v => s("panX", v)} />
-        <Slider label="Position Y" value={shaderConfig.panY} min={-1.0} max={1.0} step={0.01} onChange={v => s("panY", v)} />
-        <Slider label="Zoom" value={shaderConfig.zoom} min={1.0} max={3.0} step={0.05} onChange={v => s("zoom", v)} />
+        <Slider label="Position X" value={shaderConfig.panX} min={-1.5} max={1.5} step={0.01} onChange={v => s("panX", v)} />
+        <Slider label="Position Y" value={shaderConfig.panY} min={-1.5} max={1.5} step={0.01} onChange={v => s("panY", v)} />
+        <Slider label="Zoom" value={shaderConfig.zoom} min={0.5} max={3.0} step={0.05} onChange={v => s("zoom", v)} />
         <ActionButton variant="default" onClick={() => setShaderConfig(cur => ({ ...cur, panX: 0, panY: 0, zoom: 1.0 }))}>Reset position</ActionButton>
         <p className="mini">Drag directly on the canvas with the hand or use X / Y sliders</p>
       </Group>
@@ -247,7 +241,7 @@ function App() {
     </Dialog>
     <Dialog isOpen={settingsOpen} onOpenChange={setSettingsOpen} aria-label="Settings" className="apprdlg">
       <div className="apprhead"><div className="tabs" role="tablist"><button role="tab" aria-selected={settingsTab === "appearance"} onClick={() => setSettingsTab("appearance")}>Appearance</button><button role="tab" aria-selected={settingsTab === "updates"} onClick={() => setSettingsTab("updates")}>Updates</button></div><IconAction icon="close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} /></div>
-      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.1.1</b> · Fixed Position &amp; Crop visibility, unified shader + FX pan/zoom, and reliable hand-drag</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
+      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.2.1</b> · Edge-to-edge shader panning (no black edges) &amp; fullscreen canvas preview</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
     </Dialog>
     <UpdatesDialog
       isOpen={updatesOpen}
@@ -255,6 +249,7 @@ function App() {
       projectName="Gradient Studio"
       repoUrl="https://github.com/shubhamarya-uxnai/Gradient-Creator"
       releases={[
+        { version: "v2.2.1", title: "Edge-to-Edge Panning & Fullscreen Preview", notes: "Panning and zooming now render seamlessly edge-to-edge inside the WebGL shader without exposing black edges, plus a Fullscreen button directly on the canvas." },
         { version: "v2.1.1", title: "Position & Crop Fix + Hand Drag", notes: "Moved Position & Crop (X, Y, Zoom) to the top of the right sidebar, unified fixed-viewport pan/zoom across both WebGL shaders and FX overlays, added cropped PNG/WebM exports, and hardened hand-drag interaction." },
         { version: "v2.1.0", title: "Hand Drag & X/Y Canvas Position", notes: "Added fixed-viewport canvas panning in WebGL mode: drag directly on the canvas with the hand cursor or fine-tune Position X / Position Y sliders while keeping the visible frame fixed." },
         { version: "v2.0.0", title: "WebGL Shaders & Live Optical Effects", notes: "Added real-time WebGL Shader mode (Light Rays, Silk Warp, Luminous Folds, WebGL Mesh) with dedicated lighting controls, live Fluted Glass/Halftone/Dot Glass/Glass Panes post-effects, and zero-grain defaults." },
