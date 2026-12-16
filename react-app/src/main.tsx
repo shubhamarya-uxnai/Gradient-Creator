@@ -57,7 +57,7 @@ function App() {
   const [frame, setFrame] = useState(0)
   const [custom, setCustom] = useState<Record<string, Record<string, unknown>>>(() => { try { return JSON.parse(localStorage.getItem("ggs.presets.v1") || "{}") } catch { return {} } })
   const [appearance, setAppearance] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("ggs.appearance.v2") || "{}") } catch { return {} } })
-  const preview = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), shaderWrapRef = useRef<HTMLDivElement>(null), resizePreview = useRef<() => void>(() => {}), renderedFrame = useRef(-1)
+  const preview = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), shaderWrapRef = useRef<HTMLDivElement>(null), fxCanvasRef = useRef<HTMLCanvasElement>(null), resizePreview = useRef<() => void>(() => {}), renderedFrame = useRef(-1)
   const playingRef = useRef(playing); playingRef.current = playing
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(""), 3000) }
@@ -108,7 +108,7 @@ function App() {
   }, [settingsOpen, confirmation, studio, engineMode])
 
   const exportWebGLPng = () => {
-    const canvas = shaderWrapRef.current?.querySelector("canvas")
+    const canvas = P.fx !== "none" ? fxCanvasRef.current : shaderWrapRef.current?.querySelector("canvas")
     if (!canvas) return notify("WebGL canvas not ready")
     canvas.toBlob(blob => {
       if (!blob) return notify("Could not export PNG")
@@ -118,7 +118,7 @@ function App() {
   }
 
   const exportWebGLWebM = () => {
-    const canvas = shaderWrapRef.current?.querySelector("canvas")
+    const canvas = P.fx !== "none" ? fxCanvasRef.current : shaderWrapRef.current?.querySelector("canvas")
     if (!canvas || typeof canvas.captureStream !== "function") return notify("WebM capture not supported in this browser")
     const stream = canvas.captureStream(30)
     const chunks: BlobPart[] = []
@@ -165,7 +165,7 @@ function App() {
         <EffectControls studio={studio} update={p} />
         <Group title="Finish" closed>{sliders([["softness", "Softness", 0, 1, .01], ["blur", "Blur", 0, 100, 1], ["saturation", "Saturation", 0, 2.5, .01], ["contrast", "Contrast", .4, 2, .01], ["brightness", "Brightness", .4, 1.8, .01], ["vignette", "Vignette", 0, .9, .01], ["posterize", "Posterise", 0, 16, 1], ["grain", "Grain", 0, .6, .01], ["grainSize", "Grain size", 0, 6, .1]], P, p)}<Choice Type="Toggle" label="Animate grain" Checked={P.grainAnim} onCheckedChange={v => p("grainAnim", v)} /></Group>
       </>}
-    </aside><section className="stage"><div className="canvaswrap" ref={wrap}>{engineMode === "webgl" ? <ShaderStage config={shaderConfig} colors={P.colors.slice(0, P.colorCount)} bg={P.bg} playing={playing} width={X.w} height={X.h} containerRef={shaderWrapRef} /> : <canvas id="preview" ref={preview} aria-label="Animated gradient preview" onPointerDown={event => { if (studio.cropZoom().zx <= 1 && studio.cropZoom().zy <= 1) return; const el = event.currentTarget; el.setPointerCapture(event.pointerId); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} onPointerMove={event => { const el = event.currentTarget; if (!el.hasPointerCapture(event.pointerId)) return; const z = studio.cropZoom(), rect = el.getBoundingClientRect(), px = Number(el.dataset.x), py = Number(el.dataset.y); studio.setPan(X.panX - (event.clientX - px) / Math.max(1, rect.width * (z.zx - 1)), X.panY - (event.clientY - py) / Math.max(1, rect.height * (z.zy - 1))); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} />}</div><div className="transport"><IconAction icon={playing ? "pause" : "play_arrow"} aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(v => !v)} />{engineMode === "canvas" ? <><input className="scrub" type="range" min="0" max="100" value={Math.round(studio.previewT * 100)} aria-label="Timeline" onChange={event => { setPlaying(false); studio.previewT = Number(event.target.value) / 100; setFrame(Math.floor(studio.previewT * count)) }} /><div className="tmeta">frame {frame + 1} / {count}</div></> : <div className="tmeta">WebGL · {playing ? "playing" : "paused"}</div>}</div></section>
+    </aside><section className="stage"><div className="canvaswrap" ref={wrap}>{engineMode === "webgl" ? <ShaderStage config={shaderConfig} colors={P.colors.slice(0, P.colorCount)} bg={P.bg} playing={playing} width={X.w} height={X.h} fxParams={P} containerRef={shaderWrapRef} fxCanvasRef={fxCanvasRef} /> : <canvas id="preview" ref={preview} aria-label="Animated gradient preview" onPointerDown={event => { if (studio.cropZoom().zx <= 1 && studio.cropZoom().zy <= 1) return; const el = event.currentTarget; el.setPointerCapture(event.pointerId); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} onPointerMove={event => { const el = event.currentTarget; if (!el.hasPointerCapture(event.pointerId)) return; const z = studio.cropZoom(), rect = el.getBoundingClientRect(), px = Number(el.dataset.x), py = Number(el.dataset.y); studio.setPan(X.panX - (event.clientX - px) / Math.max(1, rect.width * (z.zx - 1)), X.panY - (event.clientY - py) / Math.max(1, rect.height * (z.zy - 1))); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} />}</div><div className="transport"><IconAction icon={playing ? "pause" : "play_arrow"} aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(v => !v)} />{engineMode === "canvas" ? <><input className="scrub" type="range" min="0" max="100" value={Math.round(studio.previewT * 100)} aria-label="Timeline" onChange={event => { setPlaying(false); studio.previewT = Number(event.target.value) / 100; setFrame(Math.floor(studio.previewT * count)) }} /><div className="tmeta">frame {frame + 1} / {count}</div></> : <div className="tmeta">WebGL · {playing ? "playing" : "paused"}</div>}</div></section>
     <aside className="right" data-ba-component="Sidebar">{engineMode === "webgl" ? <>
       <Group title="Shader">
         <Select label="Shader" value={shaderConfig.kind} options={options(SHADER_OPTIONS)} onChange={v => s("kind", v as ShaderKind)} />
@@ -187,6 +187,7 @@ function App() {
         {shaderConfig.kind === "neuro" && <Slider label="Contrast" value={shaderConfig.contrast} min={0.1} max={1.0} step={0.05} onChange={v => s("contrast", v)} />}
         {shaderConfig.kind === "mesh" && <Slider label="Swirl" value={shaderConfig.swirl} min={0} max={1.0} step={0.05} onChange={v => s("swirl", v)} />}
       </Group>
+      <EffectControls studio={studio} update={p} />
       <Group title="Canvas size"><Select label="Preset" value={studio.SIZE_PRESETS.findIndex((entry: (string | number)[]) => entry[1] === X.w && entry[2] === X.h)} options={[...studio.SIZE_PRESETS.map((entry: (string | number)[], index: number) => ({ value: String(index), label: String(entry[0]) })), { value: "-1", label: "Custom" }]} onChange={v => { if (v !== "-1") studio.updateSize(Number(studio.SIZE_PRESETS[Number(v)][1]), Number(studio.SIZE_PRESETS[Number(v)][2])) }} /><div className="two"><Numeric label="Width" value={X.w} onChange={v => studio.updateSize(v, X.h)} /><Numeric label="Height" value={X.h} onChange={v => studio.updateSize(X.w, v)} /></div></Group>
       <Group title="Export">
         <div className="btnrow"><ActionButton variant="primary" onClick={exportWebGLPng}>PNG still</ActionButton><ActionButton onClick={exportWebGLWebM}>WebM video (3s)</ActionButton></div>
