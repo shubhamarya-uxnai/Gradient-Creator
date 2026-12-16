@@ -4,7 +4,10 @@ import "@ba-design-system/react/styles.css"
 import "../../type.css"
 import "./styles.css"
 import { createStudioEngine } from "./engine/legacy-engine.js"
+import { DEFAULT_SHADER_CONFIG, SHADER_OPTIONS, ShaderStage, type ShaderConfig, type ShaderKind } from "./ShaderStage"
 import { ActionButton, Choice, Dialog, Header, IconAction, Select, UpdatesDialog, type SelectOption } from "./ui/components"
+
+const HIDDEN_BUILTINS = new Set(["Soft mesh", "Riso print", "Heat", "Fog"])
 
 type Studio = ReturnType<typeof createStudioEngine>
 const options = (rows: readonly (readonly string[])[]): SelectOption[] => rows.map(([value, label]) => ({ value, label }))
@@ -31,6 +34,15 @@ function Preset({ name, params, selected, onSelect, onDelete, studio }: { name: 
 }
 function Stat({ label, value }: { label: string; value: string }) { return <div className="statline"><span>{label}</span><b>{value}</b></div> }
 
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 function App() {
   const [, refresh] = useState(0)
   const [overlay, setOverlay] = useState<{ title?: string; progress?: number; label?: string } | null>(null)
@@ -40,20 +52,30 @@ function App() {
   const [updatesOpen, setUpdatesOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState("appearance")
   const [playing, setPlaying] = useState(true)
+  const [engineMode, setEngineMode] = useState<"webgl" | "canvas">("webgl")
+  const [shaderConfig, setShaderConfig] = useState<ShaderConfig>(DEFAULT_SHADER_CONFIG)
   const [frame, setFrame] = useState(0)
   const [custom, setCustom] = useState<Record<string, Record<string, unknown>>>(() => { try { return JSON.parse(localStorage.getItem("ggs.presets.v1") || "{}") } catch { return {} } })
   const [appearance, setAppearance] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("ggs.appearance.v2") || "{}") } catch { return {} } })
-  const preview = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), resizePreview = useRef<() => void>(() => {}), renderedFrame = useRef(-1)
+  const preview = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), shaderWrapRef = useRef<HTMLDivElement>(null), resizePreview = useRef<() => void>(() => {}), renderedFrame = useRef(-1)
   const playingRef = useRef(playing); playingRef.current = playing
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(""), 3000) }
-  const studio = useMemo(() => createStudioEngine({ change: () => refresh(v => v + 1), toast: notify, overlay: (value: { title?: string; progress?: number; label?: string } | null) => setOverlay(old => value ? { ...old, ...value } : null), confirm: (title: string, message: string, choices: string[][]) => new Promise<string>(resolve => setConfirmation({ title, message, choices, resolve })) }), [])
+  const studio = useMemo(() => {
+    const s = createStudioEngine({ change: () => refresh(v => v + 1), toast: notify, overlay: (value: { title?: string; progress?: number; label?: string } | null) => setOverlay(old => value ? { ...old, ...value } : null), confirm: (title: string, message: string, choices: string[][]) => new Promise<string>(resolve => setConfirmation({ title, message, choices, resolve })) })
+    s.DEFAULTS.grain = 0; s.DEFAULTS.grainSize = 0
+    if (!localStorage.getItem("ggs.v2")) { s.P.grain = 0; s.P.grainSize = 0 }
+    return s
+  }, [])
+  const resolveZeroGrain = (preset: Record<string, unknown>) => ({ ...studio.resolvePreset(preset), grain: 0, grainSize: 0 })
   const P = studio.P, X = studio.X, count = studio.frameCount()
   const p = (key: string, value: unknown) => studio.update(P, key, value)
   const x = (key: string, value: unknown) => studio.update(X, key, value)
+  const s = <K extends keyof ShaderConfig>(key: K, value: ShaderConfig[K]) => setShaderConfig(cur => ({ ...cur, [key]: value }))
   const sliders = (rows: readonly (readonly [string, string, number, number, number])[], target: Record<string, number>, update: (key: string, value: number) => void) => rows.map(([key, label, min, max, step]) => <Slider key={key} label={label} value={target[key]} min={min} max={max} step={step} onChange={value => update(key, value)} />)
 
   useEffect(() => {
+    if (engineMode !== "canvas") return
     let raf = 0, previous = 0, rendered = -1
     const resize = () => {
       if (!preview.current || !wrap.current) return
@@ -75,17 +97,46 @@ function App() {
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick); studio.detectHelper()
-    return () => { cancelAnimationFrame(raf); observer.disconnect(); studio.dispose() }
-  }, [studio])
-  useEffect(() => { resizePreview.current() }, [X.w, X.h])
+    return () => { cancelAnimationFrame(raf); observer.disconnect() }
+  }, [studio, engineMode])
+  useEffect(() => () => studio.dispose(), [studio])
+  useEffect(() => { if (engineMode === "canvas") resizePreview.current() }, [X.w, X.h, engineMode])
   useEffect(() => { const resolved = { "data-theme": "light", "data-temperature": "cherry", "data-contrast": "", "data-text-scale": "", "data-screen": "", ...appearance }; Object.entries(resolved).forEach(([key, value]) => { if (value) document.documentElement.setAttribute(key, value); else document.documentElement.removeAttribute(key) }); localStorage.setItem("ggs.appearance.v2", JSON.stringify(appearance)) }, [appearance])
   useEffect(() => {
-    const keydown = (event: KeyboardEvent) => { const target = event.target as HTMLElement, type = (target as HTMLInputElement).type; if (settingsOpen || confirmation || event.metaKey || event.ctrlKey || event.altKey || target.isContentEditable || target.closest('[role="listbox"], [role="dialog"]') || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.tagName === "INPUT" && !["range", "color"].includes(type)) return; if (event.code === "Space" && target.tagName !== "BUTTON") { event.preventDefault(); setPlaying(v => !v) } else if (event.key.toLowerCase() === "r") { event.shiftKey ? studio.randomiseAll() : studio.newShape() } else if (event.key.toLowerCase() === "e") { studio.localEngine ? studio.exportLocal() : studio.exportBrowser() } }
+    const keydown = (event: KeyboardEvent) => { const target = event.target as HTMLElement, type = (target as HTMLInputElement).type; if (settingsOpen || confirmation || event.metaKey || event.ctrlKey || event.altKey || target.isContentEditable || target.closest('[role="listbox"], [role="dialog"]') || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.tagName === "INPUT" && !["range", "color"].includes(type)) return; if (event.code === "Space" && target.tagName !== "BUTTON") { event.preventDefault(); setPlaying(v => !v) } else if (engineMode === "canvas" && event.key.toLowerCase() === "r") { event.shiftKey ? studio.randomiseAll() : studio.newShape() } else if (engineMode === "canvas" && event.key.toLowerCase() === "e") { studio.localEngine ? studio.exportLocal() : studio.exportBrowser() } }
     document.addEventListener("keydown", keydown); return () => document.removeEventListener("keydown", keydown)
-  }, [settingsOpen, confirmation, studio])
+  }, [settingsOpen, confirmation, studio, engineMode])
+
+  const exportWebGLPng = () => {
+    const canvas = shaderWrapRef.current?.querySelector("canvas")
+    if (!canvas) return notify("WebGL canvas not ready")
+    canvas.toBlob(blob => {
+      if (!blob) return notify("Could not export PNG")
+      downloadBlob(blob, `gradient-${shaderConfig.kind}.png`)
+      notify("PNG exported")
+    }, "image/png")
+  }
+
+  const exportWebGLWebM = () => {
+    const canvas = shaderWrapRef.current?.querySelector("canvas")
+    if (!canvas || typeof canvas.captureStream !== "function") return notify("WebM capture not supported in this browser")
+    const stream = canvas.captureStream(30)
+    const chunks: BlobPart[] = []
+    const rec = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm" })
+    rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data) }
+    rec.onstop = () => {
+      downloadBlob(new Blob(chunks, { type: "video/webm" }), `gradient-${shaderConfig.kind}.webm`)
+      notify("WebM exported")
+    }
+    rec.start()
+    notify("Recording 3s WebM…")
+    setTimeout(() => rec.stop(), 3000)
+  }
+
   const saveCustom = (next: Record<string, Record<string, unknown>>) => { setCustom(next); localStorage.setItem("ggs.presets.v1", JSON.stringify(next)) }
   const zoom = (axis: "zoomX" | "zoomY", value: number) => { x(axis, value); if (X.linkZoom) x(axis === "zoomX" ? "zoomY" : "zoomX", value) }
   const estimate = studio.estimate
+
   return <div className="app">
     <Header
       title="Gradient Studio"
@@ -99,19 +150,57 @@ function App() {
       onThemeToggle={() => setAppearance(current => ({ ...current, "data-theme": (current["data-theme"] || "light") === "dark" ? "light" : "dark" }))}
     />
     <main><aside className="left" data-ba-component="Sidebar">
-      <Group title={`Preset · ${studio.activePreset || "custom look"}`} closed><div className="presets">{Object.entries(studio.PRESETS).map(([name, preset]) => <Preset key={name} name={name} params={studio.resolvePreset(preset)} selected={studio.activePreset === name} onSelect={() => studio.setPreset(name, studio.resolvePreset(preset))} studio={studio} />)}</div>{Object.keys(custom).length > 0 && <><h4>Your presets</h4><div className="presets">{Object.entries(custom).map(([name, params]) => <Preset key={name} name={name} params={params} selected={studio.activePreset === name} onSelect={() => studio.setPreset(name, params)} onDelete={() => { if (confirm(`Delete “${name}”?`)) { const next = { ...custom }; delete next[name]; saveCustom(next) } }} studio={studio} />)}</div></>}<div className="btnrow"><ActionButton variant="primary" onClick={() => studio.newShape()}>New shape (R)</ActionButton><ActionButton onClick={() => studio.randomiseAll()}>Surprise me</ActionButton></div><ActionButton variant="default" onClick={() => { const name = prompt("Name this preset", "My look")?.trim(); if (!name) return; if (studio.PRESETS[name]) return notify("A built in preset uses that name"); if (custom[name] && !confirm(`Replace “${name}”?`)) return; saveCustom({ ...custom, [name]: structuredClone(P) }); studio.setPreset(name, P) }}>Save this look</ActionButton></Group>
-      <Group title="Shape"><Select label="Style" value={P.style} options={options(studio.STYLES)} onChange={v => p("style", v)} />{P.style !== "rings" && <Select label="Blend" value={P.mix} options={options([["screen", "Screen"], ["source-over", "Normal"], ["lighter", "Add"], ["overlay", "Overlay"], ["multiply", "Multiply"]])} onChange={v => p("mix", v)} />}{["mesh", "aurora"].includes(P.style) && <Slider label="Shapes" value={P.blobs} min={2} max={12} step={1} onChange={v => p("blobs", v)} />}{["waves", "rings"].includes(P.style) && <Slider label="Bands" value={P.bands} min={2} max={14} step={1} onChange={v => p("bands", v)} />}{["conic", "linear"].includes(P.style) && <Slider label="Angle" value={P.angle} min={0} max={359} step={1} onChange={v => p("angle", v)} />}{sliders([["blobSize", "Scale", .15, 1.6, .01], ["spread", "Travel", 0, 1.6, .01]], P, p)}{P.style !== "rings" && <Slider label="Warp" value={P.warp} min={0} max={1.2} step={.01} onChange={v => p("warp", v)} />}</Group>
-      <Group title="Colour"><div className="palrow">{Object.entries(studio.PALETTES as Record<string, string[]>).map(([name, colors]) => <button key={name} className="palbtn" style={{ background: `linear-gradient(90deg,${colors.join(",")})` }} title={name} aria-label={`${name} palette`} onClick={() => { p("colors", colors.slice()); p("bg", colors[0]) }} />)}</div><div className="swatches">{P.colors.slice(0, P.colorCount).map((color: string, index: number) => <Color key={index} label={`Colour ${index + 1}`} value={color} onChange={v => { const next = P.colors.slice(); next[index] = v; p("colors", next) }} />)}</div><Slider label="Colours used" value={P.colorCount} min={2} max={5} step={1} onChange={v => p("colorCount", v)} /><Color label="Background" value={P.bg} onChange={v => p("bg", v)} /><ActionButton variant="primary" onClick={() => studio.shuffle()}>Shuffle order</ActionButton></Group>
-      <EffectControls studio={studio} update={p} />
-      <Group title="Finish" closed>{sliders([["softness", "Softness", 0, 1, .01], ["blur", "Blur", 0, 100, 1], ["saturation", "Saturation", 0, 2.5, .01], ["contrast", "Contrast", .4, 2, .01], ["brightness", "Brightness", .4, 1.8, .01], ["vignette", "Vignette", 0, .9, .01], ["posterize", "Posterise", 0, 16, 1], ["grain", "Grain", 0, .6, .01], ["grainSize", "Grain size", 1, 6, .1]], P, p)}<Choice Type="Toggle" label="Animate grain" Checked={P.grainAnim} onCheckedChange={v => p("grainAnim", v)} /></Group>
-    </aside><section className="stage"><div className="canvaswrap" ref={wrap}><canvas id="preview" ref={preview} aria-label="Animated gradient preview" onPointerDown={event => { if (studio.cropZoom().zx <= 1 && studio.cropZoom().zy <= 1) return; const el = event.currentTarget; el.setPointerCapture(event.pointerId); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} onPointerMove={event => { const el = event.currentTarget; if (!el.hasPointerCapture(event.pointerId)) return; const z = studio.cropZoom(), rect = el.getBoundingClientRect(), px = Number(el.dataset.x), py = Number(el.dataset.y); studio.setPan(X.panX - (event.clientX - px) / Math.max(1, rect.width * (z.zx - 1)), X.panY - (event.clientY - py) / Math.max(1, rect.height * (z.zy - 1))); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} /></div><div className="transport"><IconAction icon={playing ? "pause" : "play_arrow"} aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(v => !v)} /><input className="scrub" type="range" min="0" max="100" value={Math.round(studio.previewT * 100)} aria-label="Timeline" onChange={event => { setPlaying(false); studio.previewT = Number(event.target.value) / 100; setFrame(Math.floor(studio.previewT * count)) }} /><div className="tmeta">frame {frame + 1} / {count}</div></div></section>
-    <aside className="right" data-ba-component="Sidebar"><Group title="Canvas size"><Select label="Preset" value={studio.SIZE_PRESETS.findIndex((entry: (string | number)[]) => entry[1] === X.w && entry[2] === X.h)} options={[...studio.SIZE_PRESETS.map((entry: (string | number)[], index: number) => ({ value: String(index), label: String(entry[0]) })), { value: "-1", label: "Custom" }]} onChange={v => { if (v !== "-1") studio.updateSize(Number(studio.SIZE_PRESETS[Number(v)][1]), Number(studio.SIZE_PRESETS[Number(v)][2])) }} /><div className="two"><Numeric label="Width" value={X.w} onChange={v => studio.updateSize(v, X.h)} /><Numeric label="Height" value={X.h} onChange={v => studio.updateSize(X.w, v)} /></div></Group>
+      <Group title={`Engine · ${engineMode === "webgl" ? "WebGL Shaders" : "2D Canvas"}`}>
+        <div className="btnrow">
+          <ActionButton variant={engineMode === "webgl" ? "primary" : "default"} onClick={() => setEngineMode("webgl")}>WebGL Shaders</ActionButton>
+          <ActionButton variant={engineMode === "canvas" ? "primary" : "default"} onClick={() => setEngineMode("canvas")}>2D Canvas</ActionButton>
+        </div>
+      </Group>
+      {engineMode === "canvas" && <>
+        <Group title={`Preset · ${studio.activePreset || "custom look"}`} closed><div className="presets">{Object.entries(studio.PRESETS).filter(([name]) => !HIDDEN_BUILTINS.has(name)).map(([name, preset]) => <Preset key={name} name={name} params={resolveZeroGrain(preset as Record<string, unknown>)} selected={studio.activePreset === name} onSelect={() => studio.setPreset(name, resolveZeroGrain(preset as Record<string, unknown>))} studio={studio} />)}</div>{Object.keys(custom).length > 0 && <><h4>Your presets</h4><div className="presets">{Object.entries(custom).map(([name, params]) => <Preset key={name} name={name} params={params} selected={studio.activePreset === name} onSelect={() => studio.setPreset(name, params)} onDelete={() => { if (confirm(`Delete “${name}”?`)) { const next = { ...custom }; delete next[name]; saveCustom(next) } }} studio={studio} />)}</div></>}<div className="btnrow"><ActionButton variant="primary" onClick={() => studio.newShape()}>New shape (R)</ActionButton><ActionButton onClick={() => studio.randomiseAll()}>Surprise me</ActionButton></div><ActionButton variant="default" onClick={() => { const name = prompt("Name this preset", "My look")?.trim(); if (!name) return; if (studio.PRESETS[name]) return notify("A built in preset uses that name"); if (custom[name] && !confirm(`Replace “${name}”?`)) return; saveCustom({ ...custom, [name]: structuredClone(P) }); studio.setPreset(name, P) }}>Save this look</ActionButton></Group>
+        <Group title="Shape"><Select label="Style" value={P.style} options={options(studio.STYLES)} onChange={v => p("style", v)} />{["mesh", "aurora"].includes(P.style) && <Slider label="Shapes" value={P.blobs} min={2} max={12} step={1} onChange={v => p("blobs", v)} />}{P.style === "waves" && <Slider label="Bands" value={P.bands} min={2} max={14} step={1} onChange={v => p("bands", v)} />}{sliders([["blobSize", "Scale", .15, 1.6, .01], ["spread", "Travel", 0, 1.6, .01], ["warp", "Warp", 0, 1.2, .01]], P, p)}</Group>
+      </>}
+      <Group title="Colour"><div className="palrow">{Object.entries(studio.PALETTES as Record<string, string[]>).map(([name, colors]) => <button key={name} className="palbtn" title={name} aria-label={`${name} palette`} onClick={() => { p("colors", colors.slice()); p("bg", colors[0]) }}>{colors.map((color, i) => <span key={i} style={{ background: color }} />)}</button>)}</div><div className="swatches">{P.colors.slice(0, P.colorCount).map((color: string, index: number) => <Color key={index} label={`Colour ${index + 1}`} value={color} onChange={v => { const next = P.colors.slice(); next[index] = v; p("colors", next) }} />)}</div><Slider label="Colours used" value={P.colorCount} min={2} max={5} step={1} onChange={v => p("colorCount", v)} /><Color label="Background" value={P.bg} onChange={v => p("bg", v)} /><ActionButton variant="primary" onClick={() => studio.shuffle()}>Shuffle order</ActionButton></Group>
+      {engineMode === "canvas" && <>
+        <EffectControls studio={studio} update={p} />
+        <Group title="Finish" closed>{sliders([["softness", "Softness", 0, 1, .01], ["blur", "Blur", 0, 100, 1], ["saturation", "Saturation", 0, 2.5, .01], ["contrast", "Contrast", .4, 2, .01], ["brightness", "Brightness", .4, 1.8, .01], ["vignette", "Vignette", 0, .9, .01], ["posterize", "Posterise", 0, 16, 1], ["grain", "Grain", 0, .6, .01], ["grainSize", "Grain size", 0, 6, .1]], P, p)}<Choice Type="Toggle" label="Animate grain" Checked={P.grainAnim} onCheckedChange={v => p("grainAnim", v)} /></Group>
+      </>}
+    </aside><section className="stage"><div className="canvaswrap" ref={wrap}>{engineMode === "webgl" ? <ShaderStage config={shaderConfig} colors={P.colors.slice(0, P.colorCount)} bg={P.bg} playing={playing} width={X.w} height={X.h} containerRef={shaderWrapRef} /> : <canvas id="preview" ref={preview} aria-label="Animated gradient preview" onPointerDown={event => { if (studio.cropZoom().zx <= 1 && studio.cropZoom().zy <= 1) return; const el = event.currentTarget; el.setPointerCapture(event.pointerId); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} onPointerMove={event => { const el = event.currentTarget; if (!el.hasPointerCapture(event.pointerId)) return; const z = studio.cropZoom(), rect = el.getBoundingClientRect(), px = Number(el.dataset.x), py = Number(el.dataset.y); studio.setPan(X.panX - (event.clientX - px) / Math.max(1, rect.width * (z.zx - 1)), X.panY - (event.clientY - py) / Math.max(1, rect.height * (z.zy - 1))); el.dataset.x = String(event.clientX); el.dataset.y = String(event.clientY) }} />}</div><div className="transport"><IconAction icon={playing ? "pause" : "play_arrow"} aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(v => !v)} />{engineMode === "canvas" ? <><input className="scrub" type="range" min="0" max="100" value={Math.round(studio.previewT * 100)} aria-label="Timeline" onChange={event => { setPlaying(false); studio.previewT = Number(event.target.value) / 100; setFrame(Math.floor(studio.previewT * count)) }} /><div className="tmeta">frame {frame + 1} / {count}</div></> : <div className="tmeta">WebGL · {playing ? "playing" : "paused"}</div>}</div></section>
+    <aside className="right" data-ba-component="Sidebar">{engineMode === "webgl" ? <>
+      <Group title="Shader">
+        <Select label="Shader" value={shaderConfig.kind} options={options(SHADER_OPTIONS)} onChange={v => s("kind", v as ShaderKind)} />
+        <ActionButton variant="default" onClick={() => setShaderConfig(DEFAULT_SHADER_CONFIG)}>Reset shader</ActionButton>
+      </Group>
+      <Group title="Lighting & Motion">
+        <Slider label="Light angle" value={shaderConfig.lightAngle} min={0} max={360} step={5} onChange={v => s("lightAngle", v)} />
+        <Slider label="Glow" value={shaderConfig.intensity} min={0.2} max={1.4} step={0.05} onChange={v => s("intensity", v)} />
+        <Slider label="Scale" value={shaderConfig.scale} min={0.5} max={2.0} step={0.05} onChange={v => s("scale", v)} />
+        <Slider label="Speed" value={shaderConfig.speed} min={0} max={2.0} step={0.05} onChange={v => s("speed", v)} />
+        {shaderConfig.kind === "godrays" && <>
+          <Slider label="Bloom" value={shaderConfig.bloom} min={0} max={1.0} step={0.05} onChange={v => s("bloom", v)} />
+          <Slider label="Density" value={shaderConfig.density} min={0.1} max={1.0} step={0.05} onChange={v => s("density", v)} />
+        </>}
+        {shaderConfig.kind === "warp" && <>
+          <Slider label="Swirl" value={shaderConfig.swirl} min={0} max={1.0} step={0.05} onChange={v => s("swirl", v)} />
+          <Slider label="Softness" value={shaderConfig.softness} min={0} max={1.0} step={0.05} onChange={v => s("softness", v)} />
+        </>}
+        {shaderConfig.kind === "neuro" && <Slider label="Contrast" value={shaderConfig.contrast} min={0.1} max={1.0} step={0.05} onChange={v => s("contrast", v)} />}
+        {shaderConfig.kind === "mesh" && <Slider label="Swirl" value={shaderConfig.swirl} min={0} max={1.0} step={0.05} onChange={v => s("swirl", v)} />}
+      </Group>
+      <Group title="Canvas size"><Select label="Preset" value={studio.SIZE_PRESETS.findIndex((entry: (string | number)[]) => entry[1] === X.w && entry[2] === X.h)} options={[...studio.SIZE_PRESETS.map((entry: (string | number)[], index: number) => ({ value: String(index), label: String(entry[0]) })), { value: "-1", label: "Custom" }]} onChange={v => { if (v !== "-1") studio.updateSize(Number(studio.SIZE_PRESETS[Number(v)][1]), Number(studio.SIZE_PRESETS[Number(v)][2])) }} /><div className="two"><Numeric label="Width" value={X.w} onChange={v => studio.updateSize(v, X.h)} /><Numeric label="Height" value={X.h} onChange={v => studio.updateSize(X.w, v)} /></div></Group>
+      <Group title="Export">
+        <div className="btnrow"><ActionButton variant="primary" onClick={exportWebGLPng}>PNG still</ActionButton><ActionButton onClick={exportWebGLWebM}>WebM video (3s)</ActionButton></div>
+        <ActionButton onClick={async () => { const json = JSON.stringify({ shaderConfig, colors: P.colors.slice(0, P.colorCount), bg: P.bg, size: [X.w, X.h] }); try { await navigator.clipboard.writeText(json); notify("Shader settings copied") } catch { prompt("Copy settings", json) } }}>Copy settings</ActionButton>
+      </Group>
+      <Group title="About" closed><p className="mini">Real-time WebGL shaders powered by @paper-design/shaders-react.</p><ActionButton onClick={() => setSettingsOpen(true)}>Appearance &amp; Settings</ActionButton><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator" target="_blank" rel="noopener noreferrer">Source and instructions</a></Group>
+    </> : <>
+      <Group title="Canvas size"><Select label="Preset" value={studio.SIZE_PRESETS.findIndex((entry: (string | number)[]) => entry[1] === X.w && entry[2] === X.h)} options={[...studio.SIZE_PRESETS.map((entry: (string | number)[], index: number) => ({ value: String(index), label: String(entry[0]) })), { value: "-1", label: "Custom" }]} onChange={v => { if (v !== "-1") studio.updateSize(Number(studio.SIZE_PRESETS[Number(v)][1]), Number(studio.SIZE_PRESETS[Number(v)][2])) }} /><div className="two"><Numeric label="Width" value={X.w} onChange={v => studio.updateSize(v, X.h)} /><Numeric label="Height" value={X.h} onChange={v => studio.updateSize(X.w, v)} /></div></Group>
       <Group title="Timing"><Select label="Frame rate" value={X.fps} options={options([["25", "25 fps"], ["20", "20 fps"], ["16", "16 fps"], ["12.5", "12.5 fps"], ["10", "10 fps"], ["8", "8 fps"], ["6.25", "6.25 fps"], ["5", "5 fps"]])} onChange={v => x("fps", Number(v))} /><Slider label="Loop length" value={X.dur} min={.6} max={8} step={.1} onChange={v => x("dur", v)} /><Slider label="Motion speed" value={P.speed} min={1} max={8} step={1} onChange={v => p("speed", v)} /><p className="mini">{count} frames, plays at {studio.realFps().toFixed(2)} fps</p></Group>
       <Group title="Crop"><Slider label="Zoom X" value={X.zoomX} min={1} max={4} step={.01} onChange={v => zoom("zoomX", v)} /><Slider label="Zoom Y" value={X.zoomY} min={1} max={4} step={.01} onChange={v => zoom("zoomY", v)} /><Choice Type="Toggle" label="Link X and Y" Checked={X.linkZoom} onCheckedChange={v => { x("linkZoom", v); if (v) x("zoomY", X.zoomX) }} /><Slider label="Position X" value={X.panX} min={0} max={1} step={.005} disabled={studio.cropZoom().zx <= 1} onChange={v => x("panX", v)} /><Slider label="Position Y" value={X.panY} min={0} max={1} step={.005} disabled={studio.cropZoom().zy <= 1} onChange={v => x("panY", v)} /><ActionButton onClick={() => studio.resetCrop()}>Reset crop</ActionButton><p className="mini">{X.zoomX === 1 && X.zoomY === 1 ? "Full frame, no crop" : `Renders ${studio.virtualSize().w} × ${studio.virtualSize().h}; exports ${X.w} × ${X.h}`}</p></Group>
       <Group title="Estimate"><div className="stat"><div className="size">{estimate.browser ? studio.formatBytes(estimate.browser.bytes) : "Calculating…"}</div><Stat label="gifski on your Mac" value={estimate.mac ? studio.formatBytes(estimate.mac.bytes) : "—"} /><Stat label="gifski in browser" value={estimate.browser ? studio.formatBytes(estimate.browser.bytes) : "—"} /><Stat label="Dimensions" value={`${X.w} × ${X.h}`} /><Stat label="Frames" value={String(count)} /></div><ActionButton onClick={() => studio.estimateNow()}>Refresh estimate</ActionButton></Group>
       <Group title="Export">{studio.localEngine && <ActionButton variant="primary" onClick={() => studio.exportLocal()}>Export best GIF ({studio.localEngine} on your Mac)</ActionButton>}<ActionButton variant={studio.localEngine ? "ghost" : "primary"} onClick={() => studio.exportBrowser()}>Export GIF (gifski in browser)</ActionButton>{!studio.localEngine && <ActionButton variant="default" onClick={() => studio.connectHelper()}>Use gifski on this Mac</ActionButton>}<div className="btnrow"><ActionButton onClick={() => studio.exportPNG()}>PNG still</ActionButton><ActionButton onClick={() => studio.exportWebM()}>WebM video</ActionButton></div><ActionButton onClick={() => studio.exportFrames()}>PNG frames (zip)</ActionButton><div className="btnrow"><ActionButton onClick={async () => { try { await navigator.clipboard.writeText(studio.copySettings()); notify("Settings copied") } catch { prompt("Copy settings", studio.copySettings()) } }}>Copy settings</ActionButton><ActionButton onClick={() => { const raw = prompt("Paste settings JSON"); if (raw) try { studio.pasteSettings(raw); notify("Settings applied") } catch { notify("Invalid settings JSON") } }}>Paste settings</ActionButton></div></Group>
       <Group title="About and gifski" closed><p className="mini">Animated gradient loops rendered and exported on your device. No frames are uploaded.</p><p className="mini">For the smallest GIF, run the Mac helper from the source repository.</p><ActionButton onClick={() => setSettingsOpen(true)}>Appearance &amp; Settings</ActionButton><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator" target="_blank" rel="noopener noreferrer">Source and instructions</a></Group>
-    </aside></main>
+    </>}</aside></main>
     {toast && <div className="toast show" role="status">{toast}</div>}
     {overlay && <div className="overlay show"><div className="ovbox"><h2>{overlay.title}</h2><div className="bar"><i style={{ width: `${Math.round((overlay.progress || 0) * 100)}%` }} /></div><p>{overlay.label}</p><ActionButton onClick={() => studio.cancel()}>Cancel</ActionButton></div></div>}
     <Dialog isOpen={Boolean(confirmation)} onOpenChange={open => { if (!open && confirmation) { confirmation.resolve(""); setConfirmation(null) } }} title={confirmation?.title} className="ovbox">

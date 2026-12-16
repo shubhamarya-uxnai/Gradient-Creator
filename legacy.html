@@ -169,7 +169,15 @@ function buf(key, w, h, readback){
 
 /* ---------- 2. params ---------- */
 const PALETTES = {
-  'Dusk':      ['#0a0a1f','#3b2fd6','#ff4d9d','#ffb26b','#22d3ee'],
+  'Sunny Beach':  ['#264653','#2A9D8F','#E9C46A','#F4A261','#E76F51'],
+  'Olive Feast':  ['#606C38','#283618','#FEFAE0','#DDA15E','#BC6C25'],
+  'Pastel Dream': ['#CDB4DB','#FFC8DD','#FFAFCC','#BDE0FE','#A2D2FF'],
+  'Golden Field': ['#CCD5AE','#E9EDC9','#FEFAE0','#FAEDCD','#D4A373'],
+  'Ocean Breeze': ['#E63946','#F1FAEE','#A8DADC','#457B9D','#1D3557'],
+  'Muted Earth':  ['#FFCDB2','#FFB4A2','#E5989B','#B5838D','#6D6875'],
+  'Summer Fun':   ['#8ECAE6','#219EBC','#023047','#FFB703','#FB8500'],
+  'Cozy Neutral': ['#CB997E','#DDBEA9','#FFE8D6','#B7B7A4','#A5A58D'],
+  'Dusk':         ['#0a0a1f','#3b2fd6','#ff4d9d','#ffb26b','#22d3ee'],
   'Mint':      ['#04131a','#00f5d4','#00bbf9','#9b5de5','#f1f7ff'],
   'Ember':     ['#170707','#d62828','#ef476f','#ffd166','#ff8c42'],
   'Nordic':    ['#0b1622','#1d3557','#457b9d','#a8dadc','#f1faee'],
@@ -238,8 +246,7 @@ const X = {
 };
 
 const STYLES = [
-  ['mesh','Mesh blobs'], ['aurora','Aurora ribbons'], ['waves','Silk waves'],
-  ['conic','Conic sweep'], ['linear','Linear sweep'], ['rings','Ripple rings']
+  ['mesh','Mesh'], ['aurora','Aurora'], ['waves','Silk waves']
 ];
 
 const PRESETS = {
@@ -247,14 +254,13 @@ const PRESETS = {
   'Aurora':      { seed:2291, style:'aurora',mix:'screen', blobs:6, blobSize:.8,  spread:.85, warp:.55, softness:.6,  blur:30, posterize:0,  grain:.14, vignette:.35, saturation:1.3,  contrast:1.1,  pal:'Mint' },
   'Silk':        { seed:5510, style:'waves', mix:'screen', blobs:5, blobSize:.6, spread:.9, warp:.75, bands:6, softness:.4, blur:14, posterize:0, grain:.07, vignette:.14, saturation:1.25, contrast:1.12, brightness:1.12, pal:'Nordic' },
   'Riso print':  { seed:7734, style:'mesh',  mix:'multiply', blobs:4, blobSize:.8, spread:.55, warp:.3, softness:.5, blur:12, posterize:5, grain:.26, grainSize:2.6, vignette:.1, saturation:1.2, contrast:1.12, pal:'Riso' },
-  'Chrome':      { seed:3106, style:'conic', mix:'source-over', blobs:5, blobSize:.6, spread:.45, warp:.5, softness:.62, blur:26, posterize:0, grain:.07, vignette:.22, saturation:1.05, contrast:1.22, brightness:1.15, pal:'Graphite' },
-  'Ripple':      { seed:9025, style:'rings', mix:'source-over', blobs:5, blobSize:.6, spread:.35, warp:.3, bands:4, softness:.68, blur:34, posterize:0, grain:.1, vignette:.28, saturation:1.2, contrast:1.05, pal:'Deep sea' },
+  'Chrome':      { seed:3106, style:'waves', mix:'source-over', blobs:5, blobSize:.6, spread:.45, warp:.5, bands:5, softness:.62, blur:26, posterize:0, grain:.07, vignette:.22, saturation:1.05, contrast:1.22, brightness:1.15, pal:'Graphite' },
   'Heat':        { seed:4417, style:'mesh',  mix:'lighter', blobs:5, blobSize:.62, spread:.8, warp:.45, softness:.58, blur:26, posterize:0, grain:.12, vignette:.35, saturation:1.3, contrast:1.05, brightness:1.1, pal:'Ember' },
   'Fog':         { seed:6188, style:'mesh',  mix:'screen', blobs:6, blobSize:.8, spread:.55, warp:.25, softness:.72, blur:40, posterize:0, grain:.18, grainSize:2.2, vignette:.38, saturation:.5, contrast:1.18, brightness:1.05, pal:'Graphite' },
 
   'Halftone':    { seed:4021, style:'mesh', mix:'multiply', blobs:3, blobSize:.62, spread:.45, warp:.35, softness:.52, blur:16, grain:0, vignette:0, contrast:1.12, saturation:1, brightness:1, pal:'Mono', bg:'#ffffff',
                    fx:'halftone', htCell:26, htAspect:.5, htMax:1.02, htMin:.1, htGamma:1.5, htAngle:0, htShape:'circle', htMode:'ink', htInk:'#0a0a0a', htPaper:'#f2f200', htInvert:false },
-  'Sakura discs':{ seed:1503, style:'rings', blobSize:.55, spread:.12, bands:5, softness:.62, blur:26, grain:0, vignette:.1, saturation:1.1, contrast:1.05, pal:'Sakura',
+  'Sakura discs':{ seed:1503, style:'mesh', blobSize:.55, spread:.12, bands:5, softness:.62, blur:26, grain:0, vignette:.1, saturation:1.1, contrast:1.05, pal:'Sakura',
                    fx:'dotglass', dgCell:64, dgOverlap:.03, dgDepth:.5, dgLight:145, dgRim:.3 },
   'Fluted':      { seed:8890, style:'mesh', mix:'screen', blobs:3, blobSize:.55, spread:.55, warp:.3, softness:.5, blur:16, grain:.04, vignette:.18, saturation:1.2, contrast:1.15, pal:'Cobalt',
                    fx:'fluted', flCount:15, flRefract:2.7, flAngle:0, flEdge:.5, flCover:.55, flDrift:false },
@@ -323,123 +329,447 @@ function drawMesh(c, W, H, t, p, cols){
   c.globalCompositeOperation = 'source-over';
 }
 
-function drawAurora(c, W, H, t, p, cols){
-  c.fillStyle = p.bg; c.fillRect(0, 0, W, H);
-  c.globalCompositeOperation = p.mix;
-  c.lineCap = 'round'; c.lineJoin = 'round';
-  const sh = shapes(p);
-  for (let i = 0; i < sh.length; i++){
-    const s = sh[i], col = cols[i % cols.length];
-    const g = c.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, rgba(col, 0));
-    g.addColorStop(0.3, rgba(col, 0.95));
-    g.addColorStop(0.66, rgba(col, 0.6));
-    g.addColorStop(1, rgba(col, 0));
-    c.strokeStyle = g;
-    c.lineWidth = W * 0.13 * p.blobSize * (0.45 + s.size);
+function _gsRGBA(rgb, a) {
+  return 'rgba(' +
+    (clamp(rgb[0], 0, 255) | 0) + ',' +
+    (clamp(rgb[1], 0, 255) | 0) + ',' +
+    (clamp(rgb[2], 0, 255) | 0) + ',' +
+    clamp(a, 0, 1).toFixed(3) + ')';
+}
+
+function _gsMix(a, b, k) {
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+// Fast sine: 8192-entry table with linear interpolation (error ~1e-7).
+function _gsLutSin(a) {
+  const T = _gsLutSin.T;
+  const f = a * 1303.7972938088065; // 8192 / TAU
+  const fi = Math.floor(f);
+  const i = fi & 8191;
+  const s0 = T[i];
+  return s0 + (T[i + 1] - s0) * (f - fi);
+}
+
+// One vertical aurora ray. Sharp luminous base, colour layering upward,
+// feathered transparent tip, and soft horizontal falloff so adjacent rays blend.
+function _gsAuroraSprite(key, c0, c1, c2) {
+  const SW = 16, SH = 256;
+  const b = buf(key, SW, SH, false);
+  if (b.c.width !== SW || b.c.height !== SH) { b.c.width = SW; b.c.height = SH; }
+  const x = b.x;
+  const r0 = hex2rgb(c0), r1 = hex2rgb(c1), r2 = hex2rgb(c2);
+  const core = shadeRGB(r0, 0.62), hot = shadeRGB(r0, 0.3);
+
+  x.save();
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalAlpha = 1;
+  x.globalCompositeOperation = 'source-over';
+  x.clearRect(0, 0, SW, SH);
+
+  const g = x.createLinearGradient(0, 0, 0, SH); // top = ray tip, bottom = curtain edge
+  g.addColorStop(0.000, _gsRGBA(r2, 0));
+  g.addColorStop(0.320, _gsRGBA(r2, 0.14));
+  g.addColorStop(0.600, _gsRGBA(r1, 0.38));
+  g.addColorStop(0.830, _gsRGBA(r0, 0.75));
+  g.addColorStop(0.940, _gsRGBA(hot, 0.92));
+  g.addColorStop(0.982, _gsRGBA(core, 1));   // the sharp lower edge
+  g.addColorStop(1.000, _gsRGBA(core, 0));
+  x.fillStyle = g;
+  x.fillRect(0, 0, SW, SH);
+
+  x.globalCompositeOperation = 'destination-in';
+  const m = x.createLinearGradient(0, 0, SW, 0);
+  m.addColorStop(0.00, 'rgba(0,0,0,0)');
+  m.addColorStop(0.22, 'rgba(0,0,0,0.45)');
+  m.addColorStop(0.50, 'rgba(0,0,0,1)');
+  m.addColorStop(0.78, 'rgba(0,0,0,0.45)');
+  m.addColorStop(1.00, 'rgba(0,0,0,0)');
+  x.fillStyle = m;
+  x.fillRect(0, 0, SW, SH);
+  x.restore();
+  return b.c;
+}
+
+/* ============================================================
+   AURORA: perspective-foreshortened folding curtains of rays
+   ============================================================ */
+function drawAurora(c, W, H, t, p, cols) {
+  const pal = (cols && cols.length) ? cols : ['#3dffb4', '#27c6ff', '#b05cff'];
+  const nCol = pal.length;
+  const spread = clamp(+p.spread || 0, 0, 1.6);
+  const warp = clamp(+p.warp || 0, 0, 1.2);
+  const bsz = clamp(+p.blobSize || 0.6, 0.15, 1.6);
+  const nCur = clamp(Math.round(+p.blobs || 4), 2, 12);
+  const seed = p.seed | 0;
+  const S = Math.sqrt(W * H);
+  const mot = Math.min(1, spread);
+
+  c.save();
+  c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 1;
+
+  // 1. Deep night sky
+  const bgRGB = hex2rgb(p.bg || '#060912');
+  const skyTop = shadeRGB(bgRGB, -0.6);
+  const skyBot = _gsMix(shadeRGB(bgRGB, -0.25), hex2rgb(pal[0]), 0.06);
+  const sky = c.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, _gsRGBA(skyTop, 1));
+  sky.addColorStop(1, _gsRGBA(skyBot, 1));
+  c.fillStyle = sky;
+  c.fillRect(0, 0, W, H);
+
+  const gR = hex2rgb(pal[0]);
+  const glow = c.createRadialGradient(W * 0.5, H * 1.1, 0, W * 0.5, H * 1.1, Math.max(W, H) * 0.9);
+  glow.addColorStop(0, _gsRGBA(gR, 0.10));
+  glow.addColorStop(1, _gsRGBA(gR, 0));
+  c.fillStyle = glow;
+  c.fillRect(0, 0, W, H);
+
+  // 2. Faint twinkling stars (deterministic, periodic)
+  const sr = mulberry32((seed * 31 + 7) >>> 0);
+  const nStars = Math.min(240, Math.round(W * H / 6500));
+  const starR = Math.max(0.6, S / 1100);
+  c.fillStyle = '#eaf2ff';
+  for (let i = 0; i < nStars; i++) {
+    const sx = sr() * W, sy = sr() * H;
+    const sz = starR * (0.6 + 0.9 * sr() * sr());
+    const kk = 1 + ((sr() * 3) | 0);                       // integer frequency
+    const tw = 0.65 + 0.35 * Math.sin(TAU * (kk * t + sr()));
+    const br = sr();
+    c.globalAlpha = (0.12 + 0.5 * br * br * br) * tw * (1 - 0.55 * sy / H);
+    c.fillRect(sx, sy, sz, sz);
+  }
+  c.globalAlpha = 1;
+
+  // 3. Ray sprites, one per palette rotation
+  const sprites = [];
+  for (let i = 0; i < nCol; i++) {
+    sprites.push(_gsAuroraSprite('gs_aur_spr_' + i, pal[i], pal[(i + 1) % nCol], pal[(i + 2) % nCol]));
+  }
+
+  // 4. Curtain definitions (seeded; drawn far to near)
+  const R = mulberry32((seed * 9973 + 101) >>> 0);
+  const colOff = (R() * nCol) | 0;
+  const cur = [];
+  for (let i = 0; i < nCur; i++) {
+    const depth = clamp((i + 0.15 + 0.7 * R()) / nCur, 0, 1);
+    cur.push({
+      depth,
+      ci: (i + colOff) % nCol,
+      dir: R() < 0.5 ? -1 : 1,            // which end recedes into the distance
+      pAmt: 0.3 + 0.35 * R(),             // perspective shrink at the far end
+      x0: -0.12 + 0.3 * R(),
+      span: 0.75 + 0.5 * R(),
+      yC: H * (0.8 - 0.34 * depth + (R() - 0.5) * 0.1),
+      sweep: 0.12 + 0.18 * R(),
+      Ay: H * (0.035 + 0.07 * R()) * (0.6 + 0.6 * warp),
+      fq1: 0.5 + 0.9 * R(),
+      fq2: 1.2 + 2.2 * R(),
+      fq3: 2.5 + 3.0 * R(),
+      fold: warp * (0.55 + 0.8 * R()),    // >1 means the ribbon folds back on itself
+      fp: 0.8 + 1.6 * R(),
+      fp2: 2.0 + 3.0 * R(),
+      fr: 3.0 + 5.0 * R(),
+      ph1: R(), ph2: R(), ph3: R(), ph4: R(), ph5: R(),
+      php: R(), php2: R(), phr: R(), phL: R(), phS: R(),
+      lean: (R() - 0.5) * 0.28,
+      seedR: (R() * 4294967296) >>> 0
+    });
+  }
+  cur.sort((a, b) => a.depth - b.depth);
+
+  let N = clamp(Math.round(W / 3), 32, 380);
+  if (nCur > 6) N = Math.max(32, Math.round(N * 6 / nCur));
+  const xs = new Float32Array(N), ys = new Float32Array(N);
+
+  c.globalCompositeOperation = 'lighter';
+
+  for (const cu of cur) {
+    const spr = sprites[cu.ci];
+    const spanPx = cu.span * W;
+    const step = spanPx / (N - 1);
+    const Fx0 = cu.fold * spanPx / (TAU * cu.fq2);
+    const swayX = spread * W * 0.03 * Math.sin(TAU * (t + cu.phS));
+    const foldPh = TAU * cu.ph2 + spread * 1.3 * Math.sin(TAU * (t + cu.ph3));
+    const yPh = TAU * cu.ph1 + spread * 1.1 * Math.sin(TAU * (t + cu.ph4));
+    const lean = cu.lean + 0.05 * spread * Math.sin(TAU * (t + cu.phL));
+    const yRef = cu.yC;
+    const hBase = H * (0.2 + 0.42 * bsz) * (0.6 + 0.4 * cu.depth);
+    const inten0 = 0.4 * (0.55 + 0.45 * cu.depth);
+    const wBase = Math.max(1, step * 2.4);
+    const rr = mulberry32(cu.seedR);
+
+    // Rays lean slightly (field-line direction) via a per-curtain skew.
+    c.save();
+    c.transform(1, 0, lean, 1, -lean * yRef, 0);
+
+    let prevX = 0;
+    for (let j = 0; j < N; j++) {
+      const u = j / (N - 1);
+      const rec = cu.dir > 0 ? u : 1 - u;
+      const persp = 1 - cu.pAmt * rec;
+      const g = cu.dir > 0 ? 1 - Math.pow(1 - u, 1.5) : Math.pow(u, 1.5); // foreshortened spacing
+
+      const x = cu.x0 * W + g * spanPx + swayX
+              + Fx0 * persp * Math.sin(TAU * cu.fq2 * u + foldPh);
+      const y = cu.yC
+              + cu.Ay * persp * Math.sin(TAU * cu.fq1 * u + yPh)
+              + cu.Ay * 0.3 * persp * mot * Math.sin(TAU * (cu.fq3 * u - t + cu.ph5))
+              + H * cu.sweep * (rec - 0.5);
+
+      const r1 = rr(), r2 = rr(), r3 = rr();   // fixed per ray: stable striations
+      xs[j] = x; ys[j] = y;
+
+      // Where the ribbon folds, samples bunch up and brighten the ridge.
+      let dens = 1;
+      if (j > 0) dens = step / (Math.abs(x - prevX) + step * 0.3);
+      prevX = x;
+
+      const e = Math.min(u, 1 - u) / 0.14;
+      const ef = e >= 1 ? 1 : e * e * (3 - 2 * e);
+      const pulse = 0.5 + 0.5 * Math.sin(TAU * (cu.fp * u + t + cu.php));
+      const pulse2 = 0.5 + 0.5 * Math.sin(TAU * (cu.fp2 * u - 2 * t + cu.php2));
+      const flick = 0.82 + 0.18 * Math.sin(TAU * (3 * t + r3));
+      const a = inten0 * ef * (0.3 + 0.5 * pulse + 0.2 * pulse2) * flick
+              * (0.5 + 0.5 * r2) * (0.45 + 0.55 * persp)
+              * (0.8 + 0.2 * Math.min(dens, 3));
+      if (a < 0.004) continue;
+
+      const h = hBase * persp * (0.4 + 0.6 * r1)
+              * (0.82 + 0.18 * Math.sin(TAU * (cu.fr * u - t + cu.phr)));
+      const w = wBase * (0.55 + 0.45 * persp);
+
+      c.globalAlpha = a > 1 ? 1 : a;
+      // The sprite's bright row sits at 0.982 of its height, so it lands exactly on y.
+      c.drawImage(spr, x - lean * (y - yRef) - w * 0.5, y - 0.982 * h, w, h);
+    }
+    c.restore();
+
+    // Luminous lower edge: a soft halo plus a thin hot core, faded at both ends.
+    const ec = shadeRGB(hex2rgb(pal[cu.ci]), 0.55);
+    const xa = xs[0];
+    let xb = xs[N - 1];
+    if (Math.abs(xb - xa) < 1) xb = xa + 1;
+    const eg = c.createLinearGradient(xa, 0, xb, 0);
+    eg.addColorStop(0.00, _gsRGBA(ec, 0));
+    eg.addColorStop(0.14, _gsRGBA(ec, 1));
+    eg.addColorStop(0.86, _gsRGBA(ec, 1));
+    eg.addColorStop(1.00, _gsRGBA(ec, 0));
+    c.strokeStyle = eg;
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
     c.beginPath();
-    const steps = 26;
-    for (let j = 0; j <= steps; j++){
-      const v = j / steps, y = v * H;
-      const x = (s.x + p.spread * 0.4 * Math.sin(TAU * (s.kx * t + s.px + v * (0.5 + p.warp * 1.8)))) * W;
-      if (j) c.lineTo(x, y); else c.moveTo(x, y);
-    }
+    c.moveTo(xs[0], ys[0]);
+    for (let j = 1; j < N; j++) c.lineTo(xs[j], ys[j]);
+    c.globalAlpha = 0.05 * (0.5 + 0.5 * cu.depth);
+    c.lineWidth = S * 0.014 * (0.5 + 0.5 * cu.depth);
     c.stroke();
+    c.globalAlpha = 0.14 * (0.5 + 0.5 * cu.depth);
+    c.lineWidth = Math.max(0.7, S * 0.0018 * (0.6 + 0.4 * cu.depth));
+    c.stroke();
+    c.globalAlpha = 1;
   }
+
+  // 5. Fade the very top back into deep sky
   c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 1;
+  const tf = c.createLinearGradient(0, 0, 0, H * 0.45);
+  tf.addColorStop(0, _gsRGBA(skyTop, 0.45));
+  tf.addColorStop(1, _gsRGBA(skyTop, 0));
+  c.fillStyle = tf;
+  c.fillRect(0, 0, W, H * 0.45);
+
+  c.restore();
 }
 
-function drawWaves(c, W, H, t, p, cols){
-  c.fillStyle = p.bg; c.fillRect(0, 0, W, H);
-  c.globalCompositeOperation = p.mix;
-  const n = Math.max(2, p.bands);
-  for (let i = n - 1; i >= 0; i--){
-    const u = i / (n - 1 || 1);
-    const col = cols[i % cols.length];
-    const base = (0.12 + u * 0.82) * H;
-    const amp = H * 0.13 * p.warp * 2 * (0.35 + u) * p.spread;
-    const g = c.createLinearGradient(0, base - amp * 2.5, 0, H);
-    g.addColorStop(0, rgba(col, 1));
-    g.addColorStop(1, rgba(col, 0.2));
-    c.fillStyle = g;
-    c.beginPath(); c.moveTo(0, H);
-    const steps = 44;
-    for (let j = 0; j <= steps; j++){
-      const x = j / steps * W;
-      const y = base + amp * Math.sin(TAU * ((i % 3 + 1) * t + x / W * (0.8 + u * 2.2) + u));
-      c.lineTo(x, y);
+/* ============================================================
+   WAVES: chiaroscuro silk. Height-field folds with lighting,
+   shaded per pixel at an adaptive resolution and upscaled smoothly.
+   ============================================================ */
+function drawWaves(c, W, H, t, p, cols) {
+  if (!_gsLutSin.T) {
+    const T = new Float32Array(8193);
+    for (let i = 0; i <= 8192; i++) T[i] = Math.sin(i * TAU / 8192);
+    _gsLutSin.T = T;
+  }
+  const SN = _gsLutSin;
+
+  const pal = (cols && cols.length) ? cols : ['#c9a2ff', '#5b6cff', '#ff7ab6'];
+  const nCol = pal.length;
+  const bands = clamp(Math.round(+p.bands || 6), 2, 14);
+  const warp = clamp(+p.warp || 0, 0, 1.2);
+  const spread = clamp(+p.spread || 0, 0, 1.6);
+  const bsz = clamp(+p.blobSize || 0.6, 0.15, 1.6);
+  const seed = p.seed | 0;
+
+  // Adaptive shading resolution: fast for interactive, richer for exports.
+  const area = W * H;
+  const cap = area > 1100000 ? 720000 : 240000;
+  const rs = Math.min(1, Math.sqrt(cap / area));
+  const cw = Math.max(4, Math.round(W * rs));
+  const ch = Math.max(4, Math.round(H * rs));
+  const n = cw * ch;
+
+  const st = drawWaves._st || (drawWaves._st = { n: 0 });
+  if (st.n !== n) {
+    st.h = new Float32Array(n);   // raw fold profile, -1..1
+    st.z = new Float32Array(n);   // profile * amplitude modulation
+    st.m = new Uint8Array(n);     // palette index
+    st.n = n;
+  }
+  if (!st.lb) { st.lb = new Float32Array(768); st.lh = new Float32Array(768); st.ld = new Float32Array(768); }
+
+  const b = buf('gs_waves_silk', cw, ch, false);
+  if (b.c.width !== cw || b.c.height !== ch) { b.c.width = cw; b.c.height = ch; }
+  if (!st.img || st.img.width !== cw || st.img.height !== ch) st.img = b.x.createImageData(cw, ch);
+
+  // Seeded parameters
+  const R = mulberry32((seed * 7331 + 17) >>> 0);
+  const ang = (R() - 0.5) * 1.1;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const fs = 1 / (0.32 + 0.62 * bsz);                    // S-curve scale from blobSize
+  const sg1 = R() < 0.5 ? -1 : 1, sg2 = R() < 0.5 ? -1 : 1;
+  const fx1 = fs * (0.7 + 0.35 * R()), fy1 = sg1 * fs * (0.15 + 0.25 * R());
+  const fx2 = fs * (1.45 + 0.6 * R()), fy2 = sg2 * fs * (0.35 + 0.4 * R());
+  const ph1 = R() * TAU, ph2 = R() * TAU, ph3 = R(), ph4 = R();
+  const ph5 = R() * TAU, ph6 = R() * TAU, ph7 = R(), ph8 = R(), ph9 = R();
+  const beta = (R() - 0.5) * 1.0;
+
+  const A1 = 0.035 + 0.2 * warp;                         // primary S-bend
+  const A2 = 0.012 + 0.085 * warp;                       // secondary twist
+  const twistK = 4 + 6 * warp;
+  const sFreq = bands * 0.95;
+  const kSk = -(0.28 + 0.5 * (warp / 1.2));              // gentle rise, steep tucked fall
+
+  // Strictly periodic motion (integer frequencies only)
+  const m1 = spread * 1.1 * Math.sin(TAU * (t + ph3));
+  const m2 = spread * 0.85 * Math.sin(TAU * (2 * t + ph4));
+  const m3 = spread * 0.7 * Math.sin(TAU * (t + ph9));
+  const sM = spread * (0.5 * Math.sin(TAU * (t + ph7)) + 0.15 * Math.sin(TAU * (3 * t + ph8)));
+
+  // Precompute linear phase coefficients in normalised pixel space
+  const a1x = TAU * (fx1 * ca + fy1 * sa), a1y = TAU * (fy1 * ca - fx1 * sa);
+  const a2x = TAU * (fx2 * ca + fy2 * sa), a2y = TAU * (fy2 * ca - fx2 * sa);
+  const a5x = TAU * fs * 0.55 * ca, a5y = -TAU * fs * 0.55 * sa;
+  const a6x = TAU * 0.3 * fs * ca, a6y = -TAU * 0.3 * fs * sa;
+  const sTau = TAU * 0.16;
+
+  const hA = st.h, zArr = st.z, mA = st.m;
+  const inv = 1 / Math.sqrt(n);
+  const hx = cw * 0.5, hy = ch * 0.5;
+
+  // Pass 1: fold height field
+  let i = 0;
+  for (let y = 0; y < ch; y++) {
+    const ny = (y + 0.5 - hy) * inv;
+    for (let x = 0; x < cw; x++, i++) {
+      const nx = (x + 0.5 - hx) * inv;
+      const Y = nx * sa + ny * ca;
+      const d1 = A1 * SN(a1x * nx + a1y * ny + ph1 + m1);
+      const d2 = A2 * SN(a2x * nx + a2y * ny + ph2 + m2 + d1 * twistK);
+      const s = (Y + d1 + d2) * sFreq + sM;
+      const th = TAU * s;
+      const hh = SN(th + kSk * SN(th));                  // skewed fold profile
+      hA[i] = hh;
+      zArr[i] = hh * (0.7 + 0.3 * SN(a5x * nx + a5y * ny + ph5 + m3));
+      mA[i] = (127.5 + 127.49 * SN(sTau * s + a6x * nx + a6y * ny + ph6)) | 0;
     }
-    c.lineTo(W, H); c.closePath(); c.fill();
   }
+
+  // Palette LUTs: satin mid-tone, specular tint, velvet/obsidian shadow
+  const lb = st.lb, lh = st.lh, ld = st.ld;
+  const cR = pal.map(hex2rgb);
+  const hR = pal.map(hc => liftHex(hc, 0.8));
+  const obs = shadeRGB(hex2rgb(p.bg || '#07060b'), -0.65);
+  for (let j = 0; j < 256; j++) {
+    const f = (j / 255) * (nCol - 1);
+    const j0 = Math.floor(f), j1 = Math.min(nCol - 1, j0 + 1), u = f - j0;
+    for (let k = 0; k < 3; k++) {
+      const bv = cR[j0][k] + (cR[j1][k] - cR[j0][k]) * u;
+      lb[j * 3 + k] = bv;
+      lh[j * 3 + k] = hR[j0][k] + (hR[j1][k] - hR[j0][k]) * u;
+      ld[j * 3 + k] = obs[k] * 0.88 + bv * 0.1;
+    }
+  }
+
+  // Lighting: key light comes from "above" the folds so steep faces fall into shadow
+  const Pf = Math.sqrt(n) / sFreq;                        // fold period in shading pixels
+  const zAmp = Pf * (0.11 + 0.05 * warp);
+  const dx0 = -sa, dy0 = -ca;
+  const cb = Math.cos(beta), sb = Math.sin(beta);
+  let Lx = (dx0 * cb - dy0 * sb) * 0.8, Ly = (dx0 * sb + dy0 * cb) * 0.8, Lz = 0.6;
+  let ll = 1 / Math.sqrt(Lx * Lx + Ly * Ly + Lz * Lz);
+  Lx *= ll; Ly *= ll; Lz *= ll;
+  let Hx = Lx, Hy = Ly, Hz = Lz + 1;
+  ll = 1 / Math.sqrt(Hx * Hx + Hy * Hy + Hz * Hz);
+  Hx *= ll; Hy *= ll; Hz *= ll;
+  const lpx = Lx * 0.35, lpy = Ly * 0.35;                // key-light pool centre
+
+  // Pass 2: normals, chiaroscuro shading, speculars
+  const d = st.img.data;
+  i = 0;
+  let o = 0;
+  for (let y = 0; y < ch; y++) {
+    const up = y > 0 ? cw : 0, dn = y < ch - 1 ? cw : 0;
+    const fyz = zAmp / ((up ? 1 : 0) + (dn ? 1 : 0));
+    const qy = (y + 0.5 - hy) * inv - lpy;
+    const qy2 = qy * qy;
+    for (let x = 0; x < cw; x++, i++, o += 4) {
+      const lf = x > 0 ? 1 : 0, rt = x < cw - 1 ? 1 : 0;
+      const dzdx = (zArr[i + rt] - zArr[i - lf]) * zAmp / (lf + rt);
+      const dzdy = (zArr[i + dn] - zArr[i - up]) * fyz;
+      const nX = -dzdx, nY = -dzdy;
+      const il = 1 / Math.sqrt(nX * nX + nY * nY + 1);
+
+      const ndl = (nX * Lx + nY * Ly + Lz) * il;
+      const diff = ndl > 0 ? ndl : 0;
+      const ndh = (nX * Hx + nY * Hy + Hz) * il;
+      let spec = 0, sheen = 0;
+      if (ndh > 0) {
+        const q2 = ndh * ndh, q4 = q2 * q2, q8 = q4 * q4, q16 = q8 * q8, q32 = q16 * q16;
+        spec = q32 * q16;          // tight specular (^48)
+        sheen = q4 * q2;           // broad satin sheen (^6)
+      }
+
+      const hn = (hA[i] + 1) * 0.5;
+      const aoq = 1 - (1 - hn) * (1 - hn);
+      const ao = 0.1 + 0.9 * aoq;                        // deep troughs
+      let rg = hn * hn; rg *= rg; rg *= rg; rg *= rg;    // crest ridge (^16)
+
+      const qx = (x + 0.5 - hx) * inv - lpx;
+      let pool = 1.1 - 0.85 * (qx * qx + qy2);
+      pool = pool < 0.28 ? 0.28 : (pool > 1.05 ? 1.05 : pool);
+
+      let lum = (0.05 + 0.95 * diff) * ao * pool;
+      lum = lum * (0.5 + 0.6 * lum);                     // contrast curve
+      let hi = (spec + rg * 0.5 + sheen * 0.14) * (0.35 + 0.65 * pool);
+      if (hi > 1) hi = 1;
+
+      const mi = mA[i] * 3;
+      let r = ld[mi] + (lb[mi] - ld[mi]) * lum;
+      let g = ld[mi + 1] + (lb[mi + 1] - ld[mi + 1]) * lum;
+      let bl = ld[mi + 2] + (lb[mi + 2] - ld[mi + 2]) * lum;
+      r += (lh[mi] - r) * hi;
+      g += (lh[mi + 1] - g) * hi;
+      bl += (lh[mi + 2] - bl) * hi;
+
+      d[o] = r; d[o + 1] = g; d[o + 2] = bl; d[o + 3] = 255;
+    }
+  }
+
+  b.x.putImageData(st.img, 0, 0);
+
+  c.save();
   c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 1;
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(b.c, 0, 0, cw, ch, 0, 0, W, H);
+  c.restore();
 }
 
-function sortedStops(g, pairs){
-  pairs.sort((a, b) => a[0] - b[0]);
-  let last = -1;
-  for (let i = 0; i < pairs.length; i++){
-    let pos = clamp(pairs[i][0], 0, 1);
-    if (pos <= last) pos = Math.min(1, last + 0.0005);
-    last = pos;
-    g.addColorStop(pos, pairs[i][1]);
-  }
-}
-
-function drawLinear(c, W, H, t, p, cols){
-  c.fillStyle = p.bg; c.fillRect(0, 0, W, H);
-  const a = p.angle * Math.PI / 180 + TAU * t;
-  const d = Math.hypot(W, H) / 2, cx = W / 2, cy = H / 2;
-  const g = c.createLinearGradient(cx - Math.cos(a) * d, cy - Math.sin(a) * d, cx + Math.cos(a) * d, cy + Math.sin(a) * d);
-  const m = cols.length, pairs = [];
-  for (let i = 0; i < m; i++){
-    const base = m === 1 ? 0.5 : i / (m - 1);
-    pairs.push([base + 0.16 * p.warp * Math.sin(TAU * ((i % 2 + 1) * t + i * 0.27)), cols[i]]);
-  }
-  sortedStops(g, pairs);
-  c.globalCompositeOperation = p.mix;
-  c.fillStyle = g; c.fillRect(0, 0, W, H);
-  c.globalCompositeOperation = 'source-over';
-}
-
-function drawConic(c, W, H, t, p, cols){
-  c.fillStyle = p.bg; c.fillRect(0, 0, W, H);
-  if (!c.createConicGradient) return drawLinear(c, W, H, t, p, cols);
-  const cx = W * (0.5 + 0.2 * p.spread * Math.sin(TAU * t));
-  const cy = H * (0.5 + 0.2 * p.spread * Math.cos(TAU * t));
-  const g = c.createConicGradient(TAU * t + p.angle * Math.PI / 180, cx, cy);
-  const m = cols.length;
-  for (let i = 0; i <= m; i++) g.addColorStop(i / m, cols[i % m]);
-  c.globalCompositeOperation = p.mix;
-  c.fillStyle = g; c.fillRect(0, 0, W, H);
-  if (p.warp > 0.02){
-    const r = Math.hypot(W, H) * (0.3 + p.warp * 0.4);
-    const hi = cols[cols.length - 1];
-    const rg = c.createRadialGradient(cx, cy, 0, cx, cy, r);
-    rg.addColorStop(0, rgba(hi, 0.55));
-    rg.addColorStop(1, rgba(hi, 0));
-    c.fillStyle = rg; c.fillRect(0, 0, W, H);
-  }
-  c.globalCompositeOperation = 'source-over';
-}
-
-function drawRings(c, W, H, t, p, cols){
-  c.fillStyle = p.bg; c.fillRect(0, 0, W, H);
-  const m = cols.length;
-  const cx = W * (0.5 + 0.2 * p.spread * Math.sin(TAU * t));
-  const cy = H * (0.5 + 0.2 * p.spread * Math.cos(TAU * t));
-  const R = Math.hypot(W, H) * (0.55 + p.blobSize * 0.6);
-  const N = Math.max(m, Math.max(2, p.bands) * m);
-  /* j runs below zero as well: at the end of the loop the pattern has advanced by m
-     rings, so without those the centre wraps to a flat disc and the loop jumps. */
-  for (let j = N + m; j >= -m; j--){
-    const rad = R * (j + t * m) / N;
-    if (rad <= 0.5) continue;
-    c.beginPath(); c.arc(cx, cy, rad, 0, TAU);
-    c.fillStyle = cols[((j % m) + m) % m]; c.fill();  /* j goes negative, and -4 % 5 is -4 in JS */
-  }
-}
-
-const DRAW = { mesh: drawMesh, aurora: drawAurora, waves: drawWaves, conic: drawConic, linear: drawLinear, rings: drawRings };
+const DRAW = { mesh: drawMesh, aurora: drawAurora, waves: drawWaves };
 
 /* ---------- 3b. effect layer ----------
    Effects run on the finished gradient, before posterise and grain. Each one
@@ -2093,7 +2423,7 @@ function randomiseAll(){
   P.colors = PALETTES[pn].slice();
   P.bg = P.colors[Math.random() < 0.7 ? 0 : 4];
   P.style = STYLES[Math.floor(Math.random() * STYLES.length)][0];
-  P.mix = ['screen','source-over','lighter','overlay'][Math.floor(Math.random() * 4)];
+  P.mix = 'screen';
   P.seed = 1 + Math.floor(Math.random() * 99999);
   P.blobs = 3 + Math.floor(Math.random() * 6);
   P.bands = 3 + Math.floor(Math.random() * 7);

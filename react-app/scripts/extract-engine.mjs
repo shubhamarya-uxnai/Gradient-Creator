@@ -28,6 +28,7 @@ function save(){ clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { l
 function invalidate(){ shapeCache.key = ''; activePreset = null; markStale(); save(); }
 function load(){
   try { const data = JSON.parse(localStorage.getItem('ggs.v2') || '{}'); if (data.P) Object.assign(P, data.P); if (data.X) Object.assign(X, data.X); } catch(e){}
+  if (!DRAW[P.style]) P.style = 'mesh';
   if (typeof X.zoomX !== 'number') X.zoomX = typeof X.zoom === 'number' ? X.zoom : 1;
   if (typeof X.zoomY !== 'number') X.zoomY = typeof X.zoom === 'number' ? X.zoom : 1;
   if (typeof X.linkZoom !== 'boolean') X.linkZoom = Math.abs(X.zoomX - X.zoomY) < .001;
