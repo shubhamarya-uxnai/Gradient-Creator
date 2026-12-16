@@ -81,11 +81,13 @@ export function ShaderStage({ config, colors, bg, playing, width, height, fxPara
     position: "relative",
     cursor: dragging ? "grabbing" : "grab",
     touchAction: "none",
+    userSelect: "none",
   }
 
   const innerStyle: React.CSSProperties = {
     width: "100%",
     height: "100%",
+    pointerEvents: "none",
     transform: `translate(${(config.panX * 100).toFixed(2)}%, ${(config.panY * 100).toFixed(2)}%) scale(${config.zoom})`,
     transformOrigin: "center center",
     willChange: "transform",
