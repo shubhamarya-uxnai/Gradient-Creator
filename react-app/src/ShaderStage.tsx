@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react"
-import { GodRays, MeshGradient, Warp } from "@paper-design/shaders-react"
+import { GodRays, MeshGradient, NeuroNoise, Warp } from "@paper-design/shaders-react"
 import { ShaderFxOverlay } from "./ShaderFxOverlay"
 import { TrueLoopSilkCanvas } from "./TrueLoopSilkCanvas"
 
-export type ShaderKind = "trueloop" | "godrays" | "warp" | "neuro" | "mesh"
+export type ShaderKind = "neuro" | "godrays" | "warp" | "mesh"
 
 export interface ShaderConfig {
   kind: ShaderKind
+  loopMode: "true" | "simple"
   lightAngle: number
   intensity: number
   bloom: number
@@ -23,6 +24,7 @@ export interface ShaderConfig {
 
 export const DEFAULT_SHADER_CONFIG: ShaderConfig = {
   kind: "neuro",
+  loopMode: "true",
   lightAngle: 35,
   intensity: 0.85,
   bloom: 0.75,
@@ -38,8 +40,7 @@ export const DEFAULT_SHADER_CONFIG: ShaderConfig = {
 }
 
 export const SHADER_OPTIONS: readonly (readonly [ShaderKind, string])[] = [
-  ["neuro", "Luminous Folds (True Loop)"],
-  ["trueloop", "Sculpted Silk (True Loop)"],
+  ["neuro", "Luminous Folds"],
   ["godrays", "Light Rays"],
   ["warp", "Silk Warp"],
   ["mesh", "WebGL Mesh"],
@@ -152,9 +153,17 @@ export function ShaderStage({ config, colors, bg, playing, width, height, loopDu
         onPointerCancel={handlePointerUp}
       >
         <div ref={webglRef} style={{ width: "100%", height: "100%", pointerEvents: "none" }}>
-          {config.kind === "trueloop" && (
+          {config.kind === "neuro" && config.loopMode === "true" && (
             <TrueLoopSilkCanvas
-              colors={palette}
+              mode="neuro"
+              contrast={config.contrast}
+              colors={[
+                bg || palette[0],
+                palette[1],
+                palette[Math.floor(palette.length / 2)],
+                palette[Math.max(0, palette.length - 2)],
+                palette[palette.length - 1],
+              ]}
               lightAngle={config.lightAngle}
               glow={config.intensity}
               scale={effectiveScale}
@@ -163,6 +172,22 @@ export function ShaderStage({ config, colors, bg, playing, width, height, loopDu
               panY={config.panY}
               playing={playing}
               loopDurationSec={loopDurationSec}
+            />
+          )}
+          {config.kind === "neuro" && config.loopMode === "simple" && (
+            <NeuroNoise
+              style={{ width: "100%", height: "100%" }}
+              colorBack={bg || palette[0]}
+              colorMid={palette[Math.floor(palette.length / 2)]}
+              colorFront={palette[palette.length - 1]}
+              brightness={Math.min(1, config.intensity * 0.65)}
+              contrast={config.contrast}
+              offsetX={config.panX}
+              offsetY={config.panY}
+              rotation={config.lightAngle}
+              scale={effectiveScale}
+              speed={activeSpeed}
+              webGlContextAttributes={{ preserveDrawingBuffer: true }}
             />
           )}
           {config.kind === "godrays" && (
@@ -202,27 +227,6 @@ export function ShaderStage({ config, colors, bg, playing, width, height, loopDu
               scale={effectiveScale}
               speed={activeSpeed}
               webGlContextAttributes={{ preserveDrawingBuffer: true }}
-            />
-          )}
-          {config.kind === "neuro" && (
-            <TrueLoopSilkCanvas
-              mode="neuro"
-              contrast={config.contrast}
-              colors={[
-                bg || palette[0],
-                palette[1],
-                palette[Math.floor(palette.length / 2)],
-                palette[Math.max(0, palette.length - 2)],
-                palette[palette.length - 1],
-              ]}
-              lightAngle={config.lightAngle}
-              glow={config.intensity}
-              scale={effectiveScale}
-              speed={config.speed}
-              panX={config.panX}
-              panY={config.panY}
-              playing={playing}
-              loopDurationSec={loopDurationSec}
             />
           )}
           {config.kind === "mesh" && (

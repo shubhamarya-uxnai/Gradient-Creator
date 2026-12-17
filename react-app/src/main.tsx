@@ -65,7 +65,6 @@ function App() {
   const [engineMode, setEngineMode] = useState<"webgl" | "canvas">("webgl")
   const [shaderConfig, setShaderConfig] = useState<ShaderConfig>(DEFAULT_SHADER_CONFIG)
   const [exportDurSec, setExportDurSec] = useState(5)
-  const [exportSeamless, setExportSeamless] = useState(true)
   const [canvasFullscreen, setCanvasFullscreen] = useState(false)
   const [frame, setFrame] = useState(0)
   const [custom, setCustom] = useState<Record<string, Record<string, unknown>>>(() => { try { return JSON.parse(localStorage.getItem("ggs.presets.v1") || "{}") } catch { return {} } })
@@ -178,7 +177,7 @@ function App() {
     if (!outCtx) return notify("Canvas context unavailable")
 
     const durSec = Math.min(300, Math.max(1, exportDurSec))
-    const seamless = exportSeamless && shaderConfig.kind !== "trueloop" && shaderConfig.kind !== "neuro"
+    const seamless = shaderConfig.loopMode === "true" && shaderConfig.kind !== "neuro"
     const fadeSec = seamless ? Math.min(1.2, Math.max(0.4, durSec * 0.25)) : 0
     const fadeFrames = Math.max(1, Math.round(fadeSec * 30))
     const headFrames: HTMLCanvasElement[] = []
@@ -318,6 +317,8 @@ function App() {
       </Group>
       <Group title="Shader">
         <Select label="Shader" value={shaderConfig.kind} options={options(SHADER_OPTIONS)} onChange={v => s("kind", v as ShaderKind)} />
+        <Choice Type="Toggle" label="True loop" Checked={shaderConfig.loopMode === "true"} onCheckedChange={v => s("loopMode", v ? "true" : "simple")} />
+        <Choice Type="Toggle" label="Simple loop" Checked={shaderConfig.loopMode === "simple"} onCheckedChange={v => s("loopMode", v ? "simple" : "true")} />
         <ActionButton variant="default" onClick={() => setShaderConfig(DEFAULT_SHADER_CONFIG)}>Reset shader</ActionButton>
       </Group>
       <Group title="Lighting & Motion">
@@ -340,10 +341,9 @@ function App() {
       <Group title="Canvas size"><Select label="Preset" value={studio.SIZE_PRESETS.findIndex((entry: (string | number)[]) => entry[1] === X.w && entry[2] === X.h)} options={[...studio.SIZE_PRESETS.map((entry: (string | number)[], index: number) => ({ value: String(index), label: String(entry[0]) })), { value: "-1", label: "Custom" }]} onChange={v => { if (v !== "-1") studio.updateSize(Number(studio.SIZE_PRESETS[Number(v)][1]), Number(studio.SIZE_PRESETS[Number(v)][2])) }} /><div className="two"><Numeric label="Width" value={X.w} onChange={v => studio.updateSize(v, X.h)} /><Numeric label="Height" value={X.h} onChange={v => studio.updateSize(X.w, v)} /></div></Group>
       <Group title="Export">
         <Numeric label="Length (sec)" value={exportDurSec} min={1} max={300} step={1} onChange={v => setExportDurSec(Math.min(300, Math.max(1, v)))} />
-        <Choice Type="Toggle" label="Seamless loop" Checked={exportSeamless} onCheckedChange={setExportSeamless} />
         <p className="mini">Est. WebM size: ~{studio.formatBytes(estWebmBytes)} · {formatDuration(exportDurSec)} (max 5m) · {X.w} × {X.h}</p>
         <div className="btnrow"><ActionButton variant="primary" onClick={exportWebGLPng}>PNG still</ActionButton><ActionButton onClick={exportWebGLWebM}>WebM video ({formatDuration(exportDurSec)})</ActionButton></div>
-        <ActionButton onClick={async () => { const json = JSON.stringify({ shaderConfig, colors: P.colors.slice(0, P.colorCount), bg: P.bg, size: [X.w, X.h], exportDurSec, exportSeamless }); try { await navigator.clipboard.writeText(json); notify("Shader settings copied") } catch { prompt("Copy settings", json) } }}>Copy settings</ActionButton>
+        <ActionButton onClick={async () => { const json = JSON.stringify({ shaderConfig, colors: P.colors.slice(0, P.colorCount), bg: P.bg, size: [X.w, X.h], exportDurSec }); try { await navigator.clipboard.writeText(json); notify("Shader settings copied") } catch { prompt("Copy settings", json) } }}>Copy settings</ActionButton>
       </Group>
       <Group title="About" closed><p className="mini">Real-time WebGL shaders powered by @paper-design/shaders-react.</p><ActionButton onClick={() => setSettingsOpen(true)}>Appearance &amp; Settings</ActionButton><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator" target="_blank" rel="noopener noreferrer">Source and instructions</a></Group>
     </> : <>
@@ -364,7 +364,7 @@ function App() {
     </Dialog>
     <Dialog isOpen={settingsOpen} onOpenChange={setSettingsOpen} aria-label="Settings" className="apprdlg">
       <div className="apprhead"><div className="tabs" role="tablist"><button role="tab" aria-selected={settingsTab === "appearance"} onClick={() => setSettingsTab("appearance")}>Appearance</button><button role="tab" aria-selected={settingsTab === "updates"} onClick={() => setSettingsTab("updates")}>Updates</button></div><IconAction icon="close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} /></div>
-      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.4.1</b> · True forward-looping Luminous Folds shader (zero reverse, zero crossfade)</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
+      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.4.2</b> · True loop / Simple loop toggles in WebGL Shaders</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
     </Dialog>
     <UpdatesDialog
       isOpen={updatesOpen}
@@ -372,6 +372,7 @@ function App() {
       projectName="Gradient Studio"
       repoUrl="https://github.com/shubhamarya-uxnai/Gradient-Creator"
       releases={[
+        { version: "v2.4.2", title: "True Loop & Simple Loop Toggles", notes: "Removed Sculpted Silk and added True loop and Simple loop toggles directly in the Shader panel for WebGL Shaders." },
         { version: "v2.4.1", title: "True Forward-Looping Luminous Folds", notes: "Applied the circular 4D Simplex noise + dual-phase forward flow math directly to Luminous Folds so it flows strictly forward and returns bit-identically to frame 0." },
         { version: "v2.4.0", title: "True Forward-Looping 3D Sculpted Silk", notes: "Added a custom WebGL2 Sculpted Silk (True Loop) shader using circular 4D Simplex noise + dual-phase forward flow with directional studio lighting and ACES filmic tone mapping—always moves forward and returns to frame 0 with zero crossfade." },
         { version: "v2.3.0", title: "Custom Export Length, Size Estimate & Seamless Loop", notes: "Added custom video length input (1s to 5 min) in WebGL Export with live estimated WebM file size and a Seamless loop toggle that matches the end frame back to the start frame." },
