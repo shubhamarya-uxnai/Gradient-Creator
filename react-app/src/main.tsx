@@ -22,10 +22,20 @@ function Slider({ label, value, min, max, step, onChange, disabled = false }: { 
 function Color({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return <label className="row studio-color"><span>{label}</span><input type="color" value={value} onChange={e => onChange(e.target.value)} /></label>
 }
-function Numeric({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+function Numeric({ label, value, min = 32, max = 4000, step = 2, onChange }: { label: string; value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void }) {
   const [draft, setDraft] = useState(String(value))
   useEffect(() => setDraft(String(value)), [value])
-  return <label className="row studio-number"><span>{label}</span><input type="number" min="32" max="4000" step="2" value={draft} onChange={e => setDraft(e.target.value)} onBlur={() => onChange(Number(draft) || value)} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur() }} /></label>
+  return <label className="row studio-number"><span>{label}</span><input type="number" min={min} max={max} step={step} value={draft} onChange={e => setDraft(e.target.value)} onBlur={() => { const parsed = Number(draft); onChange(Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.round(parsed))) : value) }} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur() }} /></label>
+}
+
+function webglTargetBps(w: number, h: number) {
+  return Math.round(Math.min(16_000_000, Math.max(1_500_000, w * h * 10)))
+}
+
+function formatDuration(sec: number) {
+  if (sec < 60) return `${sec}s`
+  const m = Math.floor(sec / 60), s = sec % 60
+  return s ? `${m}m ${s}s` : `${m}m`
 }
 function Preset({ name, params, selected, onSelect, onDelete, studio }: { name: string; params: Record<string, unknown>; selected: boolean; onSelect: () => void; onDelete?: () => void; studio: Studio }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -54,11 +64,13 @@ function App() {
   const [playing, setPlaying] = useState(true)
   const [engineMode, setEngineMode] = useState<"webgl" | "canvas">("webgl")
   const [shaderConfig, setShaderConfig] = useState<ShaderConfig>(DEFAULT_SHADER_CONFIG)
+  const [exportDurSec, setExportDurSec] = useState(5)
+  const [exportSeamless, setExportSeamless] = useState(true)
   const [canvasFullscreen, setCanvasFullscreen] = useState(false)
   const [frame, setFrame] = useState(0)
   const [custom, setCustom] = useState<Record<string, Record<string, unknown>>>(() => { try { return JSON.parse(localStorage.getItem("ggs.presets.v1") || "{}") } catch { return {} } })
   const [appearance, setAppearance] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("ggs.appearance.v2") || "{}") } catch { return {} } })
-  const preview = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), canvasBoxRef = useRef<HTMLDivElement>(null), shaderWrapRef = useRef<HTMLDivElement>(null), fxCanvasRef = useRef<HTMLCanvasElement>(null), resizePreview = useRef<() => void>(() => {}), renderedFrame = useRef(-1)
+  const preview = useRef<HTMLCanvasElement>(null), wrap = useRef<HTMLDivElement>(null), canvasBoxRef = useRef<HTMLDivElement>(null), shaderWrapRef = useRef<HTMLDivElement>(null), fxCanvasRef = useRef<HTMLCanvasElement>(null), webglCancelRef = useRef<(() => void) | null>(null), resizePreview = useRef<() => void>(() => {}), renderedFrame = useRef(-1)
   const playingRef = useRef(playing); playingRef.current = playing
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(""), 3000) }
@@ -162,22 +174,110 @@ function App() {
     out.width = X.w
     out.height = X.h
     if (typeof out.captureStream !== "function") return notify("WebM capture not supported in this browser")
+    const outCtx = out.getContext("2d")
+    if (!outCtx) return notify("Canvas context unavailable")
+
+    const durSec = Math.min(300, Math.max(1, exportDurSec))
+    const seamless = exportSeamless
+    const fadeSec = seamless ? Math.min(1.2, Math.max(0.4, durSec * 0.25)) : 0
+    const fadeFrames = Math.max(1, Math.round(fadeSec * 30))
+    const headFrames: HTMLCanvasElement[] = []
+    let cancelled = false
     let raf = 0
-    const pump = () => { drawFramedWebGL(src, out); raf = requestAnimationFrame(pump) }
-    pump()
-    const stream = out.captureStream(30)
-    const chunks: BlobPart[] = []
-    const rec = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm" })
-    rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data) }
-    rec.onstop = () => {
+    let timer = 0
+    let rec: MediaRecorder | null = null
+
+    const cleanup = () => {
       cancelAnimationFrame(raf)
-      downloadBlob(new Blob(chunks, { type: "video/webm" }), `gradient-${shaderConfig.kind}.webm`)
-      notify("WebM exported")
+      clearTimeout(timer)
+      webglCancelRef.current = null
+      headFrames.length = 0
+      setOverlay(null)
     }
-    rec.start()
-    notify("Recording 3s WebM…")
-    setTimeout(() => rec.stop(), 3000)
+
+    webglCancelRef.current = () => {
+      cancelled = true
+      if (rec && rec.state !== "inactive") rec.stop()
+      cleanup()
+      notify("Export cancelled")
+    }
+
+    const startRecording = () => {
+      if (cancelled) return
+      const stream = out.captureStream(30)
+      const chunks: BlobPart[] = []
+      const bps = webglTargetBps(X.w, X.h)
+      rec = new MediaRecorder(stream, {
+        mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm",
+        videoBitsPerSecond: bps,
+      })
+      rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data) }
+      rec.onstop = () => {
+        if (!cancelled) {
+          downloadBlob(new Blob(chunks, { type: "video/webm" }), `gradient-${shaderConfig.kind}-${durSec}s.webm`)
+          notify("WebM exported")
+        }
+        cleanup()
+      }
+
+      const recStart = performance.now()
+      const totalMs = durSec * 1000
+      const fadeMs = fadeSec * 1000
+
+      const pumpRec = (now: number) => {
+        if (cancelled) return
+        const elapsed = now - recStart
+        const pct = Math.min(1, elapsed / totalMs)
+        setOverlay({ title: "Recording WebM", progress: pct, label: `${Math.min(durSec, Math.floor(elapsed / 1000))}s / ${durSec}s${seamless ? " · seamless loop" : ""}` })
+
+        outCtx.globalAlpha = 1
+        outCtx.drawImage(src, 0, 0, out.width, out.height)
+
+        if (seamless && headFrames.length > 0 && elapsed > totalMs - fadeMs) {
+          const p = Math.min(1, Math.max(0, (elapsed - (totalMs - fadeMs)) / fadeMs))
+          const ease = 0.5 - 0.5 * Math.cos(Math.PI * p)
+          const idx = Math.min(headFrames.length - 1, Math.floor(p * (headFrames.length - 1)))
+          outCtx.save()
+          outCtx.globalAlpha = ease
+          outCtx.drawImage(headFrames[idx], 0, 0, out.width, out.height)
+          outCtx.restore()
+        }
+
+        if (elapsed < totalMs) raf = requestAnimationFrame(pumpRec)
+      }
+
+      rec.start(250)
+      raf = requestAnimationFrame(pumpRec)
+      timer = window.setTimeout(() => {
+        if (rec && rec.state !== "inactive") rec.stop()
+      }, totalMs)
+    }
+
+    if (!seamless) {
+      setOverlay({ title: "Recording WebM", progress: 0, label: `0s / ${durSec}s` })
+      startRecording()
+      return
+    }
+
+    setOverlay({ title: "Recording WebM", progress: 0, label: "Preparing seamless loop…" })
+    let lastCap = 0
+    const captureHead = (now: number) => {
+      if (cancelled) return
+      if (!lastCap || now - lastCap >= 33) {
+        lastCap = now
+        const snap = document.createElement("canvas")
+        snap.width = out.width
+        snap.height = out.height
+        snap.getContext("2d")?.drawImage(src, 0, 0, out.width, out.height)
+        headFrames.push(snap)
+      }
+      if (headFrames.length < fadeFrames) raf = requestAnimationFrame(captureHead)
+      else startRecording()
+    }
+    raf = requestAnimationFrame(captureHead)
   }
+
+  const estWebmBytes = Math.round((webglTargetBps(X.w, X.h) / 8) * Math.min(300, Math.max(1, exportDurSec)) * 0.72)
 
   const saveCustom = (next: Record<string, Record<string, unknown>>) => { setCustom(next); localStorage.setItem("ggs.presets.v1", JSON.stringify(next)) }
   const zoom = (axis: "zoomX" | "zoomY", value: number) => { x(axis, value); if (X.linkZoom) x(axis === "zoomX" ? "zoomY" : "zoomX", value) }
@@ -239,8 +339,11 @@ function App() {
       <EffectControls studio={studio} update={p} />
       <Group title="Canvas size"><Select label="Preset" value={studio.SIZE_PRESETS.findIndex((entry: (string | number)[]) => entry[1] === X.w && entry[2] === X.h)} options={[...studio.SIZE_PRESETS.map((entry: (string | number)[], index: number) => ({ value: String(index), label: String(entry[0]) })), { value: "-1", label: "Custom" }]} onChange={v => { if (v !== "-1") studio.updateSize(Number(studio.SIZE_PRESETS[Number(v)][1]), Number(studio.SIZE_PRESETS[Number(v)][2])) }} /><div className="two"><Numeric label="Width" value={X.w} onChange={v => studio.updateSize(v, X.h)} /><Numeric label="Height" value={X.h} onChange={v => studio.updateSize(X.w, v)} /></div></Group>
       <Group title="Export">
-        <div className="btnrow"><ActionButton variant="primary" onClick={exportWebGLPng}>PNG still</ActionButton><ActionButton onClick={exportWebGLWebM}>WebM video (3s)</ActionButton></div>
-        <ActionButton onClick={async () => { const json = JSON.stringify({ shaderConfig, colors: P.colors.slice(0, P.colorCount), bg: P.bg, size: [X.w, X.h] }); try { await navigator.clipboard.writeText(json); notify("Shader settings copied") } catch { prompt("Copy settings", json) } }}>Copy settings</ActionButton>
+        <Numeric label="Length (sec)" value={exportDurSec} min={1} max={300} step={1} onChange={v => setExportDurSec(Math.min(300, Math.max(1, v)))} />
+        <Choice Type="Toggle" label="Seamless loop" Checked={exportSeamless} onCheckedChange={setExportSeamless} />
+        <p className="mini">Est. WebM size: ~{studio.formatBytes(estWebmBytes)} · {formatDuration(exportDurSec)} (max 5m) · {X.w} × {X.h}</p>
+        <div className="btnrow"><ActionButton variant="primary" onClick={exportWebGLPng}>PNG still</ActionButton><ActionButton onClick={exportWebGLWebM}>WebM video ({formatDuration(exportDurSec)})</ActionButton></div>
+        <ActionButton onClick={async () => { const json = JSON.stringify({ shaderConfig, colors: P.colors.slice(0, P.colorCount), bg: P.bg, size: [X.w, X.h], exportDurSec, exportSeamless }); try { await navigator.clipboard.writeText(json); notify("Shader settings copied") } catch { prompt("Copy settings", json) } }}>Copy settings</ActionButton>
       </Group>
       <Group title="About" closed><p className="mini">Real-time WebGL shaders powered by @paper-design/shaders-react.</p><ActionButton onClick={() => setSettingsOpen(true)}>Appearance &amp; Settings</ActionButton><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator" target="_blank" rel="noopener noreferrer">Source and instructions</a></Group>
     </> : <>
@@ -254,14 +357,14 @@ function App() {
       <Group title="About and gifski" closed><p className="mini">Animated gradient loops rendered and exported on your device. No frames are uploaded.</p><p className="mini">For the smallest GIF, run the Mac helper from the source repository.</p><ActionButton onClick={() => setSettingsOpen(true)}>Appearance &amp; Settings</ActionButton><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator" target="_blank" rel="noopener noreferrer">Source and instructions</a></Group>
     </>}</aside></main>
     {toast && <div className="toast show" role="status">{toast}</div>}
-    {overlay && <div className="overlay show"><div className="ovbox"><h2>{overlay.title}</h2><div className="bar"><i style={{ width: `${Math.round((overlay.progress || 0) * 100)}%` }} /></div><p>{overlay.label}</p><ActionButton onClick={() => studio.cancel()}>Cancel</ActionButton></div></div>}
+    {overlay && <div className="overlay show"><div className="ovbox"><h2>{overlay.title}</h2><div className="bar"><i style={{ width: `${Math.round((overlay.progress || 0) * 100)}%` }} /></div><p>{overlay.label}</p><ActionButton onClick={() => webglCancelRef.current ? webglCancelRef.current() : studio.cancel()}>Cancel</ActionButton></div></div>}
     <Dialog isOpen={Boolean(confirmation)} onOpenChange={open => { if (!open && confirmation) { confirmation.resolve(""); setConfirmation(null) } }} title={confirmation?.title} className="ovbox">
       <p>{confirmation?.message}</p>
       <div className="btnrow">{confirmation?.choices.map(([label, value]) => <ActionButton key={value} onClick={() => { confirmation.resolve(value); setConfirmation(null) }}>{label}</ActionButton>)}</div>
     </Dialog>
     <Dialog isOpen={settingsOpen} onOpenChange={setSettingsOpen} aria-label="Settings" className="apprdlg">
       <div className="apprhead"><div className="tabs" role="tablist"><button role="tab" aria-selected={settingsTab === "appearance"} onClick={() => setSettingsTab("appearance")}>Appearance</button><button role="tab" aria-selected={settingsTab === "updates"} onClick={() => setSettingsTab("updates")}>Updates</button></div><IconAction icon="close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} /></div>
-      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.2.3</b> · Full-bleed 100vw × 100vh 2D Canvas fullscreen preview</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
+      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.3.0</b> · Custom WebM export length (up to 5 min), live size estimate &amp; seamless loop toggle</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
     </Dialog>
     <UpdatesDialog
       isOpen={updatesOpen}
@@ -269,6 +372,7 @@ function App() {
       projectName="Gradient Studio"
       repoUrl="https://github.com/shubhamarya-uxnai/Gradient-Creator"
       releases={[
+        { version: "v2.3.0", title: "Custom Export Length, Size Estimate & Seamless Loop", notes: "Added custom video length input (1s to 5 min) in WebGL Export with live estimated WebM file size and a Seamless loop toggle that matches the end frame back to the start frame." },
         { version: "v2.2.3", title: "Full-Bleed 2D Canvas Fullscreen", notes: "Fixed 2D Canvas fullscreen mode so it renders full-bleed 100vw × 100vh at your screen's native aspect ratio." },
         { version: "v2.2.2", title: "2D Fullscreen & Unified Right-Sidebar Layout", notes: "Added Fullscreen preview button to 2D Canvas mode and moved Crop, Effect, and Finish controls to the right sidebar to match WebGL Shaders." },
         { version: "v2.2.1", title: "Edge-to-Edge Panning & Fullscreen Preview", notes: "Panning and zooming now render seamlessly edge-to-edge inside the WebGL shader without exposing black edges, plus a Fullscreen button directly on the canvas." },
