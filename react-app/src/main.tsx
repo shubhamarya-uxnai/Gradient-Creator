@@ -317,7 +317,8 @@ function App() {
       </Group>
       <Group title="Shader">
         <Select label="Shader" value={shaderConfig.kind} options={options(SHADER_OPTIONS)} onChange={v => s("kind", v as ShaderKind)} />
-        <Choice Type="Toggle" label="True loop" Checked={shaderConfig.loopMode === "true"} onCheckedChange={v => s("loopMode", v ? "true" : "simple")} />
+        <Choice Type="Toggle" label="True loop" Active={shaderConfig.kind === "neuro"} Checked={shaderConfig.kind === "neuro" && shaderConfig.loopMode === "true"} onCheckedChange={v => { if (shaderConfig.kind === "neuro") s("loopMode", v ? "true" : "simple") }} />
+        {shaderConfig.kind !== "neuro" && <p className="mini">True loop is available for Luminous Folds</p>}
         <ActionButton variant="default" onClick={() => setShaderConfig(DEFAULT_SHADER_CONFIG)}>Reset shader</ActionButton>
       </Group>
       <Group title="Lighting & Motion">
@@ -363,7 +364,7 @@ function App() {
     </Dialog>
     <Dialog isOpen={settingsOpen} onOpenChange={setSettingsOpen} aria-label="Settings" className="apprdlg">
       <div className="apprhead"><div className="tabs" role="tablist"><button role="tab" aria-selected={settingsTab === "appearance"} onClick={() => setSettingsTab("appearance")}>Appearance</button><button role="tab" aria-selected={settingsTab === "updates"} onClick={() => setSettingsTab("updates")}>Updates</button></div><IconAction icon="close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} /></div>
-      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.3.2</b> · Single True loop toggle (ON = True loop, OFF = Simple loop)</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
+      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.3.3</b> · Disable True loop toggle on unsupported shaders</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
     </Dialog>
     <UpdatesDialog
       isOpen={updatesOpen}
@@ -371,6 +372,7 @@ function App() {
       projectName="Gradient Studio"
       repoUrl="https://github.com/shubhamarya-uxnai/Gradient-Creator"
       releases={[
+        { version: "v2.3.3", title: "Disable True Loop on Unsupported Shaders", notes: "Disabled the True loop toggle for Light Rays, Silk Warp, and WebGL Mesh (available for Luminous Folds)." },
         { version: "v2.3.2", title: "Single True Loop Toggle", notes: "Simplified WebGL Shader looping to a single True loop toggle (ON = True loop, OFF = Simple loop)." },
         { version: "v2.3.1", title: "True Loop & Simple Loop Toggles", notes: "Added True loop (forward-only 4D circular + flow loop on Luminous Folds and seamless loop export) and Simple loop toggles directly inside the WebGL Shader panel." },
         { version: "v2.3.0", title: "Custom Export Length, Size Estimate & Seamless Loop", notes: "Added custom video length input (1s to 5 min) in WebGL Export with live estimated WebM file size and a Seamless loop toggle that matches the end frame back to the start frame." },
