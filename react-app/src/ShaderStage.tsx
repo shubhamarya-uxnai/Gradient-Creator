@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react"
 import { GodRays, MeshGradient, NeuroNoise, Warp } from "@paper-design/shaders-react"
 import { ShaderFxOverlay } from "./ShaderFxOverlay"
+import { TrueLoopSilkCanvas } from "./TrueLoopSilkCanvas"
 
-export type ShaderKind = "godrays" | "warp" | "neuro" | "mesh"
+export type ShaderKind = "trueloop" | "godrays" | "warp" | "neuro" | "mesh"
 
 export interface ShaderConfig {
   kind: ShaderKind
@@ -21,7 +22,7 @@ export interface ShaderConfig {
 }
 
 export const DEFAULT_SHADER_CONFIG: ShaderConfig = {
-  kind: "godrays",
+  kind: "trueloop",
   lightAngle: 35,
   intensity: 0.85,
   bloom: 0.75,
@@ -37,6 +38,7 @@ export const DEFAULT_SHADER_CONFIG: ShaderConfig = {
 }
 
 export const SHADER_OPTIONS: readonly (readonly [ShaderKind, string])[] = [
+  ["trueloop", "Sculpted Silk (True Loop)"],
   ["godrays", "Light Rays"],
   ["warp", "Silk Warp"],
   ["neuro", "Luminous Folds"],
@@ -50,6 +52,7 @@ interface ShaderStageProps {
   playing: boolean
   width: number
   height: number
+  loopDurationSec?: number
   fxParams: Record<string, unknown>
   onPan?: (panX: number, panY: number) => void
   containerRef?: React.RefObject<HTMLDivElement | null>
@@ -58,7 +61,7 @@ interface ShaderStageProps {
 
 const clampPan = (v: number) => Math.round(Math.min(1.5, Math.max(-1.5, v)) * 1000) / 1000
 
-export function ShaderStage({ config, colors, bg, playing, width, height, fxParams, onPan, containerRef, fxCanvasRef }: ShaderStageProps) {
+export function ShaderStage({ config, colors, bg, playing, width, height, loopDurationSec = 8, fxParams, onPan, containerRef, fxCanvasRef }: ShaderStageProps) {
   const localBoxRef = useRef<HTMLDivElement>(null)
   const boxRef = containerRef || localBoxRef
   const webglRef = useRef<HTMLDivElement>(null)
@@ -149,6 +152,19 @@ export function ShaderStage({ config, colors, bg, playing, width, height, fxPara
         onPointerCancel={handlePointerUp}
       >
         <div ref={webglRef} style={{ width: "100%", height: "100%", pointerEvents: "none" }}>
+          {config.kind === "trueloop" && (
+            <TrueLoopSilkCanvas
+              colors={palette}
+              lightAngle={config.lightAngle}
+              glow={config.intensity}
+              scale={effectiveScale}
+              speed={config.speed}
+              panX={config.panX}
+              panY={config.panY}
+              playing={playing}
+              loopDurationSec={loopDurationSec}
+            />
+          )}
           {config.kind === "godrays" && (
             <GodRays
               style={{ width: "100%", height: "100%" }}
