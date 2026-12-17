@@ -178,7 +178,7 @@ function App() {
     if (!outCtx) return notify("Canvas context unavailable")
 
     const durSec = Math.min(300, Math.max(1, exportDurSec))
-    const seamless = exportSeamless && shaderConfig.kind !== "trueloop"
+    const seamless = exportSeamless && shaderConfig.kind !== "trueloop" && shaderConfig.kind !== "neuro"
     const fadeSec = seamless ? Math.min(1.2, Math.max(0.4, durSec * 0.25)) : 0
     const fadeFrames = Math.max(1, Math.round(fadeSec * 30))
     const headFrames: HTMLCanvasElement[] = []
@@ -364,7 +364,7 @@ function App() {
     </Dialog>
     <Dialog isOpen={settingsOpen} onOpenChange={setSettingsOpen} aria-label="Settings" className="apprdlg">
       <div className="apprhead"><div className="tabs" role="tablist"><button role="tab" aria-selected={settingsTab === "appearance"} onClick={() => setSettingsTab("appearance")}>Appearance</button><button role="tab" aria-selected={settingsTab === "updates"} onClick={() => setSettingsTab("updates")}>Updates</button></div><IconAction icon="close" aria-label="Close settings" onClick={() => setSettingsOpen(false)} /></div>
-      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.4.0</b> · True forward-looping 3D Sculpted Silk WebGL2 shader (zero reverse, zero crossfade)</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
+      <div className="apprbody">{settingsTab === "appearance" ? <>{([ ["data-theme", "Theme", "light", [["light", "Light"], ["dark", "Dark"]]], ["data-contrast", "Contrast", "", [["", "Default"], ["high", "High"]]], ["data-temperature", "Temperature", "cherry", [["cherry", "Cherry"], ["warm", "Warm"], ["cool", "Cool"]]], ["data-text-scale", "Text size", "1", [["1", "1x"], ["1.2x", "1.2x"], ["1.4x", "1.4x"], ["1.6x", "1.6x"], ["1.8x", "1.8x"], ["2x", "2x"]]], ["data-screen", "Screen size", "", [["", "Automatic"], ["mobile", "Mobile"], ["tablet", "Tablet"], ["desktop", "Desktop"]]] ] as const).map(([attr, label, fallback, choices]) => <Select key={attr} label={label} value={appearance[attr] ?? fallback} options={options(choices)} onChange={value => setAppearance(current => ({ ...current, [attr]: value }))} />)}<ActionButton onClick={() => setAppearance({})}>Back to the default look</ActionButton></> : <div className="updlog"><h2>What’s new</h2><p><b>v2.4.1</b> · True forward-looping Luminous Folds shader (zero reverse, zero crossfade)</p><a href="https://github.com/shubhamarya-uxnai/Gradient-Creator/tags" target="_blank" rel="noopener noreferrer">Release history</a></div>}</div>
     </Dialog>
     <UpdatesDialog
       isOpen={updatesOpen}
@@ -372,6 +372,7 @@ function App() {
       projectName="Gradient Studio"
       repoUrl="https://github.com/shubhamarya-uxnai/Gradient-Creator"
       releases={[
+        { version: "v2.4.1", title: "True Forward-Looping Luminous Folds", notes: "Applied the circular 4D Simplex noise + dual-phase forward flow math directly to Luminous Folds so it flows strictly forward and returns bit-identically to frame 0." },
         { version: "v2.4.0", title: "True Forward-Looping 3D Sculpted Silk", notes: "Added a custom WebGL2 Sculpted Silk (True Loop) shader using circular 4D Simplex noise + dual-phase forward flow with directional studio lighting and ACES filmic tone mapping—always moves forward and returns to frame 0 with zero crossfade." },
         { version: "v2.3.0", title: "Custom Export Length, Size Estimate & Seamless Loop", notes: "Added custom video length input (1s to 5 min) in WebGL Export with live estimated WebM file size and a Seamless loop toggle that matches the end frame back to the start frame." },
         { version: "v2.2.3", title: "Full-Bleed 2D Canvas Fullscreen", notes: "Fixed 2D Canvas fullscreen mode so it renders full-bleed 100vw × 100vh at your screen's native aspect ratio." },

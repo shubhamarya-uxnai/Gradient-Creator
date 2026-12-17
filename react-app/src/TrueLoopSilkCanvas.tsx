@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from "react"
 
 interface TrueLoopSilkCanvasProps {
+  mode?: "silk" | "neuro"
+  contrast?: number
   colors: string[]
   lightAngle: number
   glow: number
@@ -194,6 +196,8 @@ uniform float uSpeed;
 uniform vec2  uPan;
 uniform float uScale;
 uniform float uGlow;
+uniform int   uMode;
+uniform float uContrast;
 
 out vec4 fragColor;
 
@@ -229,25 +233,51 @@ void main() {
     float k = max(1.0, floor(uSpeed + 0.5));
     float u = fract(fract(uProgress) * k);
 
-    const float e    = 0.004;
-    const float BUMP = 0.25;
-    float h  = silkHeight(p, u);
-    float hx = silkHeight(p + vec2(e, 0.0), u);
-    float hy = silkHeight(p + vec2(0.0, e), u);
-    vec3  N  = normalize(vec3(-(hx - h) / e * BUMP, -(hy - h) / e * BUMP, 1.0));
+    vec3 col;
+    if (uMode == 1) {
+        vec2 warp = vec2(loopNoiseEx(p * 0.65, u, 0.55, vec2( 5.3, -2.1)),
+                         loopNoiseEx(p * 0.65, u, 0.55, vec2(-8.7,  4.6)));
+        float n1 = loopFbm(p + 0.65 * warp, u, 0.75);
+        float n2 = loopNoiseEx(p * 1.9 - 0.5 * warp, u, 0.9, vec2(13.4, -7.2))
+                 + 0.2 * flowNoise(p * 2.1, u, vec2(1.4, 0.5), 0.5);
 
-    vec3  L    = normalize(vec3(cos(uLightAngle), sin(uLightAngle), 0.75));
-    vec3  V    = vec3(0.0, 0.0, 1.0);
-    vec3  H    = normalize(L + V);
-    float diff = max(dot(N, L), 0.0);
-    float spec = pow(max(dot(N, H), 0.0), 40.0);
-    float rim  = pow(1.0 - N.z, 2.0);
+        float r1 = 1.0 - abs(n1);
+        float r2 = 1.0 - abs(n2);
+        float sharp = 2.5 + uContrast * 5.0;
+        float ridge = 0.65 * pow(clamp(r1, 0.0, 1.0), sharp)
+                    + 0.55 * pow(clamp(r2, 0.0, 1.0), sharp * 1.15);
 
-    vec3 albedo = srgbToLinear(palette5(0.5 + 0.75 * h));
-    vec3 col    = albedo * (0.22 + 1.05 * diff)
-                + vec3(1.0, 0.96, 0.9) * (0.35 * spec + 0.25 * rim);
+        // Directional lighting across the luminous folds
+        vec2 dir = vec2(cos(uLightAngle), sin(uLightAngle));
+        float dirShade = 0.6 + 0.4 * dot(normalize(warp + vec2(1e-4)), dir);
+        float glowMask = clamp(ridge * dirShade, 0.0, 1.35);
 
-    col = acesFilm(col * (0.55 + uGlow * 0.9));
+        vec3 cBack = srgbToLinear(uColors[0]);
+        vec3 cMid  = srgbToLinear(uColors[2]);
+        vec3 cPeak = srgbToLinear(uColors[4]);
+        col = mix(cBack, cMid, smoothstep(0.05, 0.55, glowMask));
+        col = mix(col, cPeak * 1.6, smoothstep(0.45, 1.15, glowMask));
+        col = acesFilm(col * (0.65 + uGlow * 1.15));
+    } else {
+        const float e    = 0.004;
+        const float BUMP = 0.25;
+        float h  = silkHeight(p, u);
+        float hx = silkHeight(p + vec2(e, 0.0), u);
+        float hy = silkHeight(p + vec2(0.0, e), u);
+        vec3  N  = normalize(vec3(-(hx - h) / e * BUMP, -(hy - h) / e * BUMP, 1.0));
+
+        vec3  L    = normalize(vec3(cos(uLightAngle), sin(uLightAngle), 0.75));
+        vec3  V    = vec3(0.0, 0.0, 1.0);
+        vec3  H    = normalize(L + V);
+        float diff = max(dot(N, L), 0.0);
+        float spec = pow(max(dot(N, H), 0.0), 40.0);
+        float rim  = pow(1.0 - N.z, 2.0);
+
+        vec3 albedo = srgbToLinear(palette5(0.5 + 0.75 * h));
+        col = albedo * (0.22 + 1.05 * diff)
+            + vec3(1.0, 0.96, 0.9) * (0.35 * spec + 0.25 * rim);
+        col = acesFilm(col * (0.55 + uGlow * 0.9));
+    }
     col = linearToSrgb(col);
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
 
@@ -263,6 +293,8 @@ function hexToRgb01(hex: string): [number, number, number] {
 }
 
 export function TrueLoopSilkCanvas({
+  mode = "silk",
+  contrast = 0.45,
   colors,
   lightAngle,
   glow,
@@ -275,8 +307,8 @@ export function TrueLoopSilkCanvas({
   style,
 }: TrueLoopSilkCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const propsRef = useRef({ colors, lightAngle, glow, scale, speed, panX, panY, playing, loopDurationSec })
-  propsRef.current = { colors, lightAngle, glow, scale, speed, panX, panY, playing, loopDurationSec }
+  const propsRef = useRef({ mode, contrast, colors, lightAngle, glow, scale, speed, panX, panY, playing, loopDurationSec })
+  propsRef.current = { mode, contrast, colors, lightAngle, glow, scale, speed, panX, panY, playing, loopDurationSec }
 
   useEffect(() => {
     const cv = canvasRef.current
@@ -318,6 +350,8 @@ export function TrueLoopSilkCanvas({
     const uPan = gl.getUniformLocation(pg, "uPan")
     const uSc = gl.getUniformLocation(pg, "uScale")
     const uGlw = gl.getUniformLocation(pg, "uGlow")
+    const uMd = gl.getUniformLocation(pg, "uMode")
+    const uCnt = gl.getUniformLocation(pg, "uContrast")
 
     const syncSize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
@@ -356,6 +390,8 @@ export function TrueLoopSilkCanvas({
       gl.uniform2f(uPan, p.panX, -p.panY)
       gl.uniform1f(uSc, p.scale)
       gl.uniform1f(uGlw, p.glow)
+      gl.uniform1i(uMd, p.mode === "neuro" ? 1 : 0)
+      gl.uniform1f(uCnt, p.contrast)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
 
       raf = requestAnimationFrame(tick)
